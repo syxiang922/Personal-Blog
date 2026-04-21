@@ -1,0 +1,9 @@
+const router = require('express').Router();
+const logCtrl = require('../controllers/logController');
+const auth = require('../middleware/auth');
+const admin = require('../middleware/admin');
+
+router.get('/', auth, admin, logCtrl.list);
+router.get('/stats', auth, admin, logCtrl.stats);
+
+module.exports = router;
