@@ -9,13 +9,14 @@ module.exports = (sequelize, DataTypes) => {
     email: { type: DataTypes.STRING(100) },
     qq_openid: { type: DataTypes.STRING(100), unique: true },
     wechat_openid: { type: DataTypes.STRING(100), unique: true },
-    role: { type: DataTypes.ENUM('admin', 'user'), defaultValue: 'user' },
+    role_id: { type: DataTypes.INTEGER, defaultValue: null },
     status: { type: DataTypes.TINYINT, defaultValue: 1 },
   }, { tableName: 'users' });
 
   User.associate = (models) => {
     User.hasMany(models.Comment, { foreignKey: 'user_id' });
     User.hasMany(models.ApiLog, { foreignKey: 'user_id' });
+    User.belongsTo(models.Role, { foreignKey: 'role_id', as: 'role' });
   };
 
   return User;

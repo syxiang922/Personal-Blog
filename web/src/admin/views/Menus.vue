@@ -3,14 +3,25 @@
     <h2 class="page-title">菜单管理</h2>
     <div class="admin-card">
       <div class="toolbar">
+        <div class="toolbar-left">
+          <el-radio-group v-model="menuType" @change="loadData">
+            <el-radio-button value="front">前台菜单</el-radio-button>
+            <el-radio-button value="admin">后台菜单</el-radio-button>
+          </el-radio-group>
+        </div>
         <el-button type="primary" @click="handleAdd">新增菜单</el-button>
-        <span></span>
       </div>
       <el-table :data="list" v-loading="loading" stripe row-key="id">
         <el-table-column prop="id" label="ID" width="70" />
-        <el-table-column prop="title" label="菜单名称" min-width="160" />
+        <el-table-column prop="name" label="菜单名称" min-width="160" />
         <el-table-column prop="path" label="路径" min-width="180" show-overflow-tooltip />
-        <el-table-column prop="icon" label="图标" width="100" />
+        <el-table-column prop="icon" label="图标" width="120" />
+        <el-table-column prop="permission" label="权限标识" width="120">
+          <template #default="{ row }">
+            <el-tag v-if="row.permission" size="small">{{ row.permission }}</el-tag>
+            <span v-else class="text-muted">-</span>
+          </template>
+        </el-table-column>
         <el-table-column prop="sort_order" label="排序" width="80" />
         <el-table-column prop="is_visible" label="可见" width="80">
           <template #default="{ row }">
@@ -28,16 +39,19 @@
       </el-table>
     </div>
 
-    <el-dialog v-model="dialogVisible" :title="form.id ? '编辑菜单' : '新增菜单'" width="500px" destroy-on-close>
+    <el-dialog v-model="dialogVisible" :title="form.id ? '编辑菜单' : '新增菜单'" width="520px" destroy-on-close>
       <el-form :model="form" label-width="80px">
         <el-form-item label="名称">
-          <el-input v-model="form.title" />
+          <el-input v-model="form.name" />
         </el-form-item>
         <el-form-item label="路径">
-          <el-input v-model="form.path" />
+          <el-input v-model="form.path" placeholder="如：/articles" />
         </el-form-item>
         <el-form-item label="图标">
-          <el-input v-model="form.icon" />
+          <el-input v-model="form.icon" placeholder="如：HomeOutlined" />
+        </el-form-item>
+        <el-form-item label="权限标识" v-if="menuType === 'admin'">
+          <el-input v-model="form.permission" placeholder="如：article" />
         </el-form-item>
         <el-form-item label="排序">
           <el-input-number v-model="form.sort_order" :min="0" />
@@ -61,15 +75,16 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 
 const list = ref([])
 const loading = ref(false)
+const menuType = ref('front')
 const dialogVisible = ref(false)
 const form = ref({})
 
 const loadData = async () => {
   loading.value = true
   try {
-    const res = await getAdminMenus()
+    const res = await getAdminMenus({ type: menuType.value })
     if (res.code === 200) {
-      list.value = res.data.list || res.data || []
+      list.value = res.data || []
     }
   } finally {
     loading.value = false
@@ -77,7 +92,7 @@ const loadData = async () => {
 }
 
 const handleAdd = () => {
-  form.value = { title: '', path: '', icon: '', sort_order: 0, is_visible: true }
+  form.value = { name: '', path: '', icon: '', sort_order: 0, is_visible: true, type: menuType.value, permission: '' }
   dialogVisible.value = true
 }
 
@@ -108,44 +123,13 @@ onMounted(loadData)
 </script>
 
 <style scoped>
-.page-title {
-  font-size: 20px;
-  font-weight: 700;
-  margin-bottom: 20px;
-  color: var(--text);
-}
-.admin-card {
-  background: #fff;
-  border-radius: var(--radius);
-  padding: 24px;
-  box-shadow: var(--shadow);
-  border: 1px solid var(--border);
-}
-.toolbar {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 16px;
-}
-.pagination-wrap {
-  display: flex;
-  justify-content: flex-end;
-  margin-top: 20px;
-}
-:deep(.el-table) {
-  border-radius: var(--radius-sm);
-  overflow: hidden;
-}
-:deep(.el-table th.el-table__cell) {
-  background: #f8fafc !important;
-  color: var(--text) !important;
-  font-weight: 600 !important;
-}
-:deep(.el-dialog) {
-  border-radius: var(--radius) !important;
-}
-:deep(.el-dialog__header) {
-  border-bottom: 1px solid var(--border);
-  padding-bottom: 16px;
-}
+.page-title { font-size: 20px; font-weight: 700; margin-bottom: 20px; color: var(--text); }
+.admin-card { background: #fff; border-radius: var(--radius); padding: 24px; box-shadow: var(--shadow); border: 1px solid var(--border); }
+.toolbar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
+.toolbar-left { display: flex; align-items: center; gap: 16px; }
+.text-muted { color: #9ca3af; }
+:deep(.el-table) { border-radius: var(--radius-sm); overflow: hidden; }
+:deep(.el-table th.el-table__cell) { background: #f8fafc !important; color: var(--text) !important; font-weight: 600 !important; }
+:deep(.el-dialog) { border-radius: var(--radius) !important; }
+:deep(.el-dialog__header) { border-bottom: 1px solid var(--border); padding-bottom: 16px; }
 </style>

@@ -10,16 +10,16 @@
       <div class="auth-card">
         <div class="auth-header">
           <h2>账号登录</h2>
-          <p>使用手机号和密码登录</p>
+          <p>使用手机号或用户名登录</p>
         </div>
-        <el-form :model="phoneForm" @submit.prevent="handlePhoneLogin" label-position="top" class="auth-form">
-          <el-form-item label="手机号">
-            <el-input v-model="phoneForm.phone" placeholder="请输入手机号" size="large" prefix-icon="Iphone" />
+        <el-form :model="loginForm" @submit.prevent="handleLogin" label-position="top" class="auth-form">
+          <el-form-item label="手机号/用户名">
+            <el-input v-model="loginForm.account" placeholder="请输入手机号或用户名" size="large" />
           </el-form-item>
           <el-form-item label="密码">
-            <el-input v-model="phoneForm.password" type="password" placeholder="请输入密码" show-password size="large" prefix-icon="Lock" />
+            <el-input v-model="loginForm.password" type="password" placeholder="请输入密码" show-password size="large" />
           </el-form-item>
-          <el-button type="primary" @click="handlePhoneLogin" :loading="loading" style="width:100%" size="large" class="submit-btn">
+          <el-button type="primary" @click="handleLogin" :loading="loading" style="width:100%" size="large" class="submit-btn">
             登 录
           </el-button>
         </el-form>
@@ -41,17 +41,22 @@ import { ElMessage } from 'element-plus'
 const router = useRouter()
 const userStore = useUserStore()
 const loading = ref(false)
-const phoneForm = reactive({ phone: '', password: '' })
+const loginForm = reactive({ account: '', password: '' })
 
-async function handlePhoneLogin() {
-  if (!phoneForm.phone || !phoneForm.password) return ElMessage.warning('请填写完整')
+async function handleLogin() {
+  if (!loginForm.account || !loginForm.password) return ElMessage.warning('请填写完整')
   loading.value = true
   try {
-    const res = await login(phoneForm)
+    const payload = /^1\d{10}$/.test(loginForm.account)
+      ? { phone: loginForm.account, password: loginForm.password }
+      : { username: loginForm.account, password: loginForm.password }
+    const res = await login(payload)
     if (res.code === 200) {
       userStore.setLogin(res.data.token, res.data.user)
       ElMessage.success('登录成功')
-      router.push('/')
+      const perms = res.data.user.permissions || []
+      if (perms.length > 0) router.push('/admin')
+      else router.push('/')
     } else {
       ElMessage.error(res.msg)
     }

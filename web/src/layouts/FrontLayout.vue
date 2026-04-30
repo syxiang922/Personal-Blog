@@ -7,7 +7,7 @@
           <span>酸奶真君的神秘小站</span>
         </router-link>
         <nav class="nav-links">
-          <router-link v-for="menu in menus" :key="menu.id" :to="menu.path" class="nav-link">
+          <router-link v-for="menu in menus" :key="menu.id" :to="menu.path" class="nav-link" exact-active-class="router-link-exact-active">
             {{ menu.name }}
           </router-link>
         </nav>
@@ -22,7 +22,7 @@
               </span>
               <template #dropdown>
                 <el-dropdown-menu>
-                  <el-dropdown-item v-if="user.role === 'admin'" command="admin">
+                  <el-dropdown-item v-if="user.role?.name === 'super_admin' || user.role === 'admin' || user.permissions?.length > 0" command="admin">
                     <el-icon><Setting /></el-icon>后台管理
                   </el-dropdown-item>
                   <el-dropdown-item command="logout" divided>
@@ -48,7 +48,13 @@
         </div>
         <div class="footer-links">
           <p>&copy; 2026 All rights reserved.</p>
-          <p><a href="https://beian.miit.gov.cn/" target="_blank" rel="nofollow noopener">浙ICP备2026017348号-1</a></p>
+          <p>
+            <a href="https://beian.miit.gov.cn/" target="_blank" rel="nofollow noopener">浙ICP备2026017348号-1</a>
+            <span class="footer-divider">|</span>
+            <router-link to="/about">用户协议</router-link>
+            <span class="footer-divider">|</span>
+            <router-link to="/about">隐私政策</router-link>
+          </p>
         </div>
       </div>
     </footer>
@@ -69,8 +75,8 @@ const { user } = storeToRefs(userStore)
 const menus = ref([])
 
 onMounted(async () => {
-  const res = await getMenus()
-  if (res.code === 200) menus.value = res.data
+  const res = await getMenus({ type: 'front' })
+  if (res.code === 200) menus.value = res.data.filter(m => m.type === 'front')
   if (userStore.token) await userStore.fetchProfile()
 })
 
@@ -135,7 +141,7 @@ const handleCommand = (cmd) => {
   color: var(--primary);
   background: rgba(99, 102, 241, 0.06);
 }
-.nav-link.router-link-active {
+.nav-link.router-link-exact-active {
   color: var(--primary);
   background: rgba(99, 102, 241, 0.08);
   font-weight: 600;
@@ -197,8 +203,9 @@ const handleCommand = (cmd) => {
   color: #94a3b8;
   margin-bottom: 4px;
 }
-.footer-links a { color: #94a3b8; transition: var(--transition); }
-.footer-links a:hover { color: var(--accent-light); }
+.footer-links a, .footer-links .router-link-exact-active { color: #94a3b8; transition: var(--transition); text-decoration: none; }
+.footer-links a:hover, .footer-links .router-link-exact-active:hover { color: var(--accent-light); }
+.footer-divider { color: #475569; margin: 0 6px; }
 
 @media (max-width: 640px) {
   .nav-links { display: none; }

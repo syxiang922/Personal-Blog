@@ -12,38 +12,21 @@
         router
         class="sidebar-menu"
       >
-        <el-menu-item index="/admin">
-          <el-icon><Odometer /></el-icon>
-          <span>仪表盘</span>
-        </el-menu-item>
-        <el-menu-item index="/admin/articles">
-          <el-icon><Document /></el-icon>
-          <span>文章管理</span>
-        </el-menu-item>
-        <el-menu-item index="/admin/apis">
-          <el-icon><Connection /></el-icon>
-          <span>接口管理</span>
-        </el-menu-item>
-        <el-menu-item index="/admin/comments">
-          <el-icon><ChatDotRound /></el-icon>
-          <span>评论管理</span>
-        </el-menu-item>
-        <el-menu-item index="/admin/menus">
-          <el-icon><Menu /></el-icon>
-          <span>菜单管理</span>
-        </el-menu-item>
-        <el-menu-item index="/admin/members">
-          <el-icon><User /></el-icon>
-          <span>会员管理</span>
-        </el-menu-item>
-        <el-menu-item index="/admin/logs">
-          <el-icon><TrendCharts /></el-icon>
-          <span>调用日志</span>
-        </el-menu-item>
-        <el-menu-item index="/admin/config">
-          <el-icon><Setting /></el-icon>
-          <span>站点配置</span>
-        </el-menu-item>
+        <template v-for="item in visibleMenus" :key="item.id || item.name">
+          <el-sub-menu v-if="item.isGroup || (item.children && item.children.length)" :index="item.path || item.name">
+            <template #title>
+              <el-icon><component :is="item.icon" /></el-icon>
+              <span>{{ item.name }}</span>
+            </template>
+            <el-menu-item v-for="child in item.children" :key="child.id" :index="child.path">
+              <span>{{ child.name }}</span>
+            </el-menu-item>
+          </el-sub-menu>
+          <el-menu-item v-else :index="item.path">
+            <el-icon><component :is="item.icon" /></el-icon>
+            <span>{{ item.name }}</span>
+          </el-menu-item>
+        </template>
         <a href="/hermes/" target="_blank" class="hermes-link">
           <div class="hermes-link-inner">
             <el-icon><Promotion /></el-icon>
@@ -78,28 +61,109 @@
 </template>
 
 <script setup>
-import { ref, computed } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { useUserStore } from '../stores/user'
+import { getProfile, getAdminMenus } from '../api'
 import {
   Odometer, Document, Connection, ChatDotRound, Menu as MenuIcon,
-  User, TrendCharts, Setting, Monitor, SwitchButton, Fold, Expand, Promotion, TopRight
+  User, TrendCharts, Setting, Monitor, SwitchButton, Fold, Expand, Promotion, TopRight,
+  Key, Avatar, Star, Compass, Sunrise, Grid, MagicStick,
 } from '@element-plus/icons-vue'
 
-// Menu is used in el-menu-item, alias MenuIcon to avoid conflict
+const iconMap = {
+  Odometer, Document, Connection, ChatDotRound, Menu: MenuIcon,
+  User, TrendCharts, Setting, Key, Avatar, Star, Compass, Sunrise, Grid, MagicStick,
+}
+
 const Menu = MenuIcon
 
 const router = useRouter()
 const route = useRoute()
 const userStore = useUserStore()
 const collapsed = ref(false)
+const permissions = ref([])
+const menus = ref([])
 
 const activeMenu = computed(() => route.path)
+
+const visibleMenus = computed(() => {
+  const filtered = menus.value.filter(item => {
+    if (!item.permission) return true
+    return permissions.value.includes(item.permission)
+  })
+
+  const groups = {}
+  const result = []
+
+  filtered.forEach(item => {
+    if (item.is_group) {
+      result.push({ ...item, children: [], isGroup: true })
+    } else if (item.parent_id && item.parent_id > 0) {
+      if (!groups[item.parent_id]) groups[item.parent_id] = []
+      groups[item.parent_id].push(item)
+    } else {
+      result.push({ ...item, children: [] })
+    }
+  })
+
+  result.forEach(item => {
+    if (item.isGroup && groups[item.sort_order]) {
+      item.children = groups[item.sort_order]
+    }
+  })
+
+  return result.filter(item => {
+    if (item.isGroup) {
+      return item.children.length > 0
+    }
+    return true
+  })
+})
+
+const loadPermissions = async () => {
+  const stored = localStorage.getItem('user')
+  if (stored) {
+    try {
+      const user = JSON.parse(stored)
+      if (user.permissions) {
+        permissions.value = user.permissions
+        return
+      }
+    } catch {}
+  }
+  try {
+    const res = await getProfile()
+    if (res.code === 200) {
+      permissions.value = res.data.permissions || []
+      const user = JSON.parse(localStorage.getItem('user') || '{}')
+      user.permissions = res.data.permissions
+      localStorage.setItem('user', JSON.stringify(user))
+    }
+  } catch {}
+}
+
+const loadMenus = async () => {
+  try {
+    const res = await getAdminMenus({ type: 'admin' })
+    if (res.code === 200) {
+      menus.value = (res.data || []).map(item => ({
+        ...item,
+        icon: iconMap[item.icon] || item.icon,
+      }))
+    }
+  } catch {}
+}
 
 const handleLogout = () => {
   userStore.logout()
   router.push('/login')
 }
+
+onMounted(() => {
+  loadPermissions()
+  loadMenus()
+})
 </script>
 
 <style scoped>
@@ -152,7 +216,8 @@ const handleLogout = () => {
 }
 .sidebar-menu::-webkit-scrollbar { width: 0; }
 
-.sidebar-menu :deep(.el-menu-item) {
+.sidebar-menu :deep(.el-menu-item),
+.sidebar-menu :deep(.el-sub-menu__title) {
   color: #c7d2fe !important;
   border-radius: var(--radius-sm);
   margin-bottom: 2px;
@@ -160,7 +225,8 @@ const handleLogout = () => {
   line-height: 44px;
   transition: all 0.2s;
 }
-.sidebar-menu :deep(.el-menu-item:hover) {
+.sidebar-menu :deep(.el-menu-item:hover),
+.sidebar-menu :deep(.el-sub-menu__title:hover) {
   background: rgba(255,255,255,0.08) !important;
   color: #fff !important;
 }
@@ -169,9 +235,32 @@ const handleLogout = () => {
   color: #fff !important;
   font-weight: 600;
 }
-.sidebar-menu :deep(.el-menu-item .el-icon) {
+.sidebar-menu :deep(.el-menu-item .el-icon),
+.sidebar-menu :deep(.el-sub-menu__title .el-icon) {
   font-size: 18px;
   margin-right: 8px;
+}
+.sidebar-menu :deep(.el-sub-menu .el-menu-item) {
+  padding-left: 52px !important;
+  height: 40px;
+  line-height: 40px;
+}
+.sidebar-menu :deep(.el-sub-menu.is-active > .el-sub-menu__title) {
+  color: #fff !important;
+}
+.sidebar-menu :deep(.el-sub-menu .el-menu) {
+  background: rgba(0, 0, 0, 0.15) !important;
+}
+.sidebar-menu :deep(.el-sub-menu .el-menu-item) {
+  color: #a5b4fc !important;
+}
+.sidebar-menu :deep(.el-sub-menu .el-menu-item:hover) {
+  color: #e0e7ff !important;
+  background: rgba(255, 255, 255, 0.05) !important;
+}
+.sidebar-menu :deep(.el-sub-menu .el-menu-item.is-active) {
+  color: #fff !important;
+  background: rgba(255, 255, 255, 0.1) !important;
 }
 
 /* 主内容区 */

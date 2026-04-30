@@ -4,6 +4,7 @@ const cors = require('cors');
 const cookieParser = require('cookie-parser');
 const path = require('path');
 const config = require('./config');
+const { sequelize, ensureDatabase } = require('./config/database');
 const db = require('./models');
 
 const app = express();
@@ -24,66 +25,138 @@ app.use('/api/config', require('./routes/siteConfig'));
 app.use('/api/logs', require('./routes/logs'));
 app.use('/api/members', require('./routes/members'));
 app.use('/api/service', require('./routes/service'));
+app.use('/api/roles', require('./routes/roles'));
+app.use('/api/accounts', require('./routes/accounts'));
+app.use('/api/xuanxue', require('./routes/xuanxue'));
+app.use('/api/life', require('./routes/life'));
 
 app.use((err, req, res, next) => {
   console.error(err.stack);
   res.status(500).json({ code: 500, msg: '服务器错误' });
 });
 
-db.sequelize.sync({ alter: true }).then(() => {
-  console.log('数据库同步完成');
+(async () => {
+  try {
+    await ensureDatabase();
+    await sequelize.sync({ force: false, logging: false });
+    console.log('数据库同步完成');
 
-  db.Menu.findAndCountAll().then(({ count }) => {
-    if (count === 0) {
-      db.Menu.bulkCreate([
-        { name: '首页', path: '/', icon: 'HomeOutlined', sort_order: 1 },
-        { name: '免费接口', path: '/api', icon: 'ApiOutlined', sort_order: 2 },
-        { name: '关于', path: '/about', icon: 'InfoCircleOutlined', sort_order: 3 },
+    const roleCount = await db.Role.count();
+    if (roleCount === 0) {
+      await db.Role.bulkCreate([
+        {
+          name: 'super_admin', display_name: '超级管理员',
+          description: '拥有系统全部权限',
+          permissions: ['dashboard', 'article', 'api', 'comment', 'menu', 'member', 'log', 'config', 'account', 'role', 'xuanxue', 'bazi', 'meihua', 'liuyao', 'ziwei', 'life'],
+          status: 1, sort_order: 0,
+        },
+        {
+          name: 'editor', display_name: '编辑',
+          description: '可管理文章和评论',
+          permissions: ['dashboard', 'article', 'comment'],
+          status: 1, sort_order: 1,
+        },
+        {
+          name: 'viewer', display_name: '访客',
+          description: '仅可查看仪表盘',
+          permissions: ['dashboard'],
+          status: 1, sort_order: 2,
+        },
       ]);
+      console.log('默认角色已创建');
     }
-  });
 
-  db.User.findAndCountAll({ where: { role: 'admin' } }).then(({ count }) => {
-    if (count === 0) {
+    const adminRole = await db.Role.findOne({ where: { name: 'super_admin' } });
+    const userWithRole = await db.User.count({ where: { role_id: { [db.Sequelize.Op.ne]: null } } });
+    if (userWithRole === 0 && adminRole) {
       const bcrypt = require('bcryptjs');
-      db.User.create({
-        username: 'admin', nickname: '酸奶真君', password: bcrypt.hashSync('admin123', 10),
-        role: 'admin', status: 1,
-      }).then(() => console.log('默认管理员账号已创建: admin / admin123'));
+      const [user, created] = await db.User.findOrCreate({
+        where: { username: 'admin' },
+        defaults: { nickname: '酸奶真君', password: bcrypt.hashSync('admin123', 10), status: 1, role_id: adminRole.id },
+      });
+      if (!created) await user.update({ role_id: adminRole.id });
+      console.log('默认管理员账号已创建: admin / admin123');
     }
-  });
 
-  db.Api.findAndCountAll({ where: { slug: 'calendar' } }).then(({ count }) => {
-    if (count === 0) {
-      db.Api.create({
+    const frontMenuCount = await db.Menu.count({ where: { type: 'front' } });
+    if (frontMenuCount === 0) {
+      await db.Menu.bulkCreate([
+        { name: '首页', path: '/', icon: 'HomeOutlined', sort_order: 1, type: 'front' },
+        { name: '免费接口', path: '/api', icon: 'ApiOutlined', sort_order: 2, type: 'front' },
+        { name: 'AI人生模拟', path: '/life', icon: 'RocketOutlined', sort_order: 3, type: 'front' },
+        { name: '关于', path: '/about', icon: 'InfoCircleOutlined', sort_order: 4, type: 'front' },
+      ]);
+    } else {
+      const lifeFront = await db.Menu.findOne({ where: { path: '/life', type: 'front' } });
+      if (!lifeFront) {
+        await db.Menu.create({ name: 'AI人生模拟', path: '/life', icon: 'RocketOutlined', sort_order: 3, type: 'front' });
+      }
+    }
+
+    const adminMenuCount = await db.Menu.count({ where: { type: 'admin' } });
+    if (adminMenuCount === 0) {
+      await db.Menu.bulkCreate([
+        { name: '仪表盘', path: '/admin', icon: 'Odometer', sort_order: 1, type: 'admin', permission: 'dashboard', parent_id: 0 },
+        { name: '文章管理', path: '/admin/articles', icon: 'Document', sort_order: 2, type: 'admin', permission: 'article', parent_id: 0 },
+        { name: '接口管理', path: '/admin/apis', icon: 'Connection', sort_order: 3, type: 'admin', permission: 'api', parent_id: 0 },
+        { name: '评论管理', path: '/admin/comments', icon: 'ChatDotRound', sort_order: 4, type: 'admin', permission: 'comment', parent_id: 0 },
+        { name: '调用日志', path: '/admin/logs', icon: 'TrendCharts', sort_order: 5, type: 'admin', permission: 'log', parent_id: 0 },
+        { name: '权限管理', path: '', icon: 'Key', sort_order: 6, type: 'admin', permission: null, parent_id: 0, is_group: 1 },
+        { name: '账号管理', path: '/admin/accounts', icon: 'Avatar', sort_order: 7, type: 'admin', permission: 'account', parent_id: 6 },
+        { name: '角色管理', path: '/admin/roles', icon: 'Key', sort_order: 8, type: 'admin', permission: 'role', parent_id: 6 },
+        { name: '菜单管理', path: '/admin/menus', icon: 'Menu', sort_order: 9, type: 'admin', permission: 'menu', parent_id: 6 },
+        { name: '会员管理', path: '/admin/members', icon: 'User', sort_order: 10, type: 'admin', permission: 'member', parent_id: 6 },
+        { name: '站点配置', path: '/admin/config', icon: 'Setting', sort_order: 11, type: 'admin', permission: 'config', parent_id: 0 },
+        { name: '玄学世界', path: '', icon: 'Star', sort_order: 12, type: 'admin', permission: null, parent_id: 0, is_group: 1 },
+        { name: '八字解析', path: '/admin/bazi', icon: 'Sunrise', sort_order: 13, type: 'admin', permission: 'bazi', parent_id: 12 },
+        { name: '梅花解析', path: '/admin/meihua', icon: 'Flower', sort_order: 14, type: 'admin', permission: 'meihua', parent_id: 12 },
+        { name: '六爻解析', path: '/admin/liuyao', icon: 'Grid', sort_order: 15, type: 'admin', permission: 'liuyao', parent_id: 12 },
+        { name: '紫微解析', path: '/admin/ziwei', icon: 'Compass', sort_order: 16, type: 'admin', permission: 'ziwei', parent_id: 12 },
+        { name: 'AI人生模拟', path: '/admin/life', icon: 'MagicStick', sort_order: 17, type: 'admin', permission: 'life', parent_id: 12 },
+      ]);
+    } else {
+      const lifeAdmin = await db.Menu.findOne({ where: { path: '/admin/life', type: 'admin' } });
+      if (!lifeAdmin) {
+        const xuanxueGroup = await db.Menu.findOne({ where: { is_group: 1, type: 'admin', icon: 'Star' } });
+        const parentId = xuanxueGroup ? xuanxueGroup.sort_order : 12;
+        await db.Menu.create({ name: 'AI人生模拟', path: '/admin/life', icon: 'MagicStick', sort_order: 17, type: 'admin', permission: 'life', parent_id: parentId });
+      }
+    }
+
+    const superAdmin = await db.Role.findOne({ where: { name: 'super_admin' } });
+    if (superAdmin) {
+      const perms = superAdmin.permissions || [];
+      const needed = ['xuanxue','bazi','meihua','liuyao','ziwei','life'];
+      let updated = false;
+      for (const p of needed) {
+        if (!perms.includes(p)) { perms.push(p); updated = true; }
+      }
+      if (updated) await superAdmin.update({ permissions: perms });
+    }
+
+    const apiCount = await db.Api.count({ where: { slug: 'calendar' } });
+    if (apiCount === 0) {
+      await db.Api.create({
         name: '万年历', slug: 'calendar',
-        description: '万年历接口，支持公历、农历、干支、节气、节假日查询。传入日期参数即可获取完整的日历信息。',
-        call_example: 'GET /api/service/calendar?year=2026&month=4&day=17\n\n返回数据包含：干支信息、公历日期、农历日期、节假日信息。',
-        purchase_info: '免费接口，每天1000次/IP。如需更高频率，请联系管理员开通会员。',
-        update_log: 'v1.0.0 - 初始版本，支持公历农历互查、干支纪年、节气查询、节假日查询',
+        description: '万年历接口，支持公历、农历、干支、节气、节假日查询。',
+        call_example: 'GET /api/service/calendar?year=2026&month=4&day=17',
+        purchase_info: '免费接口，每天1000次/IP。',
+        update_log: 'v1.0.0 - 初始版本',
         method: 'GET', endpoint: '/api/service/calendar',
         params_info: [
           { name: 'year', type: 'int', required: false, desc: '年份，默认当前年' },
           { name: 'month', type: 'int', required: false, desc: '月份，默认当前月' },
           { name: 'day', type: 'int', required: false, desc: '日期，默认当前日' },
         ],
-        response_example: {
-          code: 200,
-          data: {
-            ganzhi: { year: '丙午年', stem: '丙', branch: '午', zodiac: '马年', ganzhi_year: '丙午' },
-            date: { year: 2026, month: 4, day: 17, weekDay: '星期五', dateStr: '2026年4月17日', isLeapYear: false, dayOfYear: 107, daysInMonth: 30 },
-            lunar: { year: 2026, month: 3, day: 1, monthStr: '三月', dayStr: '初一', fullStr: '三月初一', isLeap: false },
-            holidays: [],
-          },
-        },
+        response_example: { code: 200, data: { message: '示例数据' } },
         is_active: 1, is_published: 1, rate_limit: 1000, need_auth: 0, sort_order: 1,
       });
     }
-  });
 
-  app.listen(config.port, '127.0.0.1', () => {
-    console.log(`服务器运行在 http://127.0.0.1:${config.port}`);
-  });
-}).catch(err => {
-  console.error('数据库连接失败:', err.message);
-});
+    app.listen(config.port, '127.0.0.1', () => {
+      console.log(`服务器运行在 http://127.0.0.1:${config.port}`);
+    });
+  } catch (err) {
+    console.error('启动失败:', err.message);
+  }
+})();

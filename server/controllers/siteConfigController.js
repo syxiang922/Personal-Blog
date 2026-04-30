@@ -22,8 +22,16 @@ exports.getAll = async (req, res) => {
 
 exports.set = async (req, res) => {
   try {
-    const { key, value } = req.body;
-    await db.SiteConfig.upsert({ key, value });
+    const body = req.body;
+    if (body.key && body.value !== undefined) {
+      await db.SiteConfig.upsert({ key: body.key, value: body.value });
+    } else {
+      for (const [key, value] of Object.entries(body)) {
+        if (value !== undefined) {
+          await db.SiteConfig.upsert({ key, value: String(value) });
+        }
+      }
+    }
     res.json({ code: 200, msg: '保存成功' });
   } catch (e) {
     res.json({ code: 500, msg: e.message });

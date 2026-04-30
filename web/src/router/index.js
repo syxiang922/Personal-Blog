@@ -10,6 +10,7 @@ const routes = [
       { path: 'api', name: 'ApiList', component: () => import('../views/api/List.vue') },
       { path: 'api/:id', name: 'ApiDetail', component: () => import('../views/api/Detail.vue') },
       { path: 'about', name: 'About', component: () => import('../views/About.vue') },
+      { path: 'life', name: 'LifeSimulator', component: () => import('../views/life/Index.vue') },
       { path: 'login', name: 'Login', component: () => import('../views/auth/Login.vue') },
       { path: 'register', name: 'Register', component: () => import('../views/auth/Register.vue') },
     ],
@@ -27,6 +28,13 @@ const routes = [
       { path: 'members', name: 'AdminMembers', component: () => import('../admin/views/Members.vue') },
       { path: 'logs', name: 'AdminLogs', component: () => import('../admin/views/Logs.vue') },
       { path: 'config', name: 'AdminConfig', component: () => import('../admin/views/Config.vue') },
+      { path: 'accounts', name: 'AdminAccounts', component: () => import('../admin/views/Accounts.vue') },
+      { path: 'roles', name: 'AdminRoles', component: () => import('../admin/views/Roles.vue') },
+      { path: 'bazi', name: 'AdminBazi', component: () => import('../views/bazi/Index.vue') },
+      { path: 'meihua', name: 'AdminMeihua', component: () => import('../admin/views/Xuanxue.vue') },
+      { path: 'liuyao', name: 'AdminLiuyao', component: () => import('../admin/views/Xuanxue.vue') },
+      { path: 'ziwei', name: 'AdminZiwei', component: () => import('../views/ziwei/Index.vue') },
+      { path: 'life', name: 'AdminLife', component: () => import('../views/life/Index.vue') },
     ],
   },
 ]
@@ -44,7 +52,8 @@ router.beforeEach((to, from, next) => {
   }
   if (to.matched.some(r => r.meta.requiresAdmin)) {
     const user = JSON.parse(localStorage.getItem('user') || '{}')
-    if (user.role !== 'admin') return next('/')
+    if (user.role?.name === 'super_admin' || user.permissions?.length > 0) return next()
+    if (user.role !== 'admin' && !user.role?.name) return next('/')
   }
   next()
 })

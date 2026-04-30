@@ -10,7 +10,10 @@ export const useUserStore = defineStore('user', () => {
     if (!token.value) return
     try {
       const res = await getProfile()
-      if (res.code === 200) user.value = res.data
+      if (res.code === 200) {
+        user.value = res.data
+        localStorage.setItem('user', JSON.stringify(res.data))
+      }
     } catch {}
   }
 

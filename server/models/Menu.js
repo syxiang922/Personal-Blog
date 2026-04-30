@@ -7,6 +7,9 @@ module.exports = (sequelize, DataTypes) => {
     sort_order: { type: DataTypes.INTEGER, defaultValue: 0 },
     is_visible: { type: DataTypes.TINYINT, defaultValue: 1 },
     parent_id: { type: DataTypes.INTEGER, defaultValue: 0 },
+    type: { type: DataTypes.ENUM('front', 'admin'), defaultValue: 'front' },
+    permission: { type: DataTypes.STRING(50) },
+    is_group: { type: DataTypes.TINYINT, defaultValue: 0 },
   }, { tableName: 'menus' });
 
   return Menu;

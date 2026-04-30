@@ -8,7 +8,10 @@ module.exports = async (req, res, next) => {
 
   try {
     const decoded = jwt.verify(token, config.jwt.secret);
-    const user = await db.User.findByPk(decoded.id, { attributes: { exclude: ['password'] } });
+    const user = await db.User.findByPk(decoded.id, {
+      attributes: { exclude: ['password'] },
+      include: [{ model: db.Role, as: 'role' }],
+    });
     if (!user || !user.status) return res.status(401).json({ code: 401, msg: '用户不存在或已禁用' });
     req.user = user;
     next();

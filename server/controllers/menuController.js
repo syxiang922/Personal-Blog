@@ -2,8 +2,11 @@ const db = require('../models');
 
 exports.list = async (req, res) => {
   try {
+    const { type } = req.query;
+    const where = { is_visible: 1 };
+    if (type) where.type = type;
     const menus = await db.Menu.findAll({
-      where: { is_visible: 1 },
+      where,
       order: [['sort_order', 'ASC'], ['id', 'ASC']],
     });
     res.json({ code: 200, data: menus });
@@ -14,7 +17,13 @@ exports.list = async (req, res) => {
 
 exports.adminList = async (req, res) => {
   try {
-    const menus = await db.Menu.findAll({ order: [['sort_order', 'ASC'], ['id', 'ASC']] });
+    const { type } = req.query;
+    const where = {};
+    if (type) where.type = type;
+    const menus = await db.Menu.findAll({
+      where,
+      order: [['type', 'ASC'], ['sort_order', 'ASC'], ['id', 'ASC']],
+    });
     res.json({ code: 200, data: menus });
   } catch (e) {
     res.json({ code: 500, msg: e.message });

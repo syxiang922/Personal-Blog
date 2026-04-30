@@ -2,6 +2,7 @@ const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const config = require('../config');
 const db = require('../models');
+const { getUserPermissions } = require('../middleware/permission');
 
 exports.register = async (req, res) => {
   try {
@@ -23,20 +24,29 @@ exports.register = async (req, res) => {
 
 exports.login = async (req, res) => {
   try {
-    const { phone, password } = req.body;
-    if (!phone || !password) return res.json({ code: 400, msg: '参数不完整' });
+    const { phone, password, username } = req.body;
+    if ((!phone && !username) || !password) return res.json({ code: 400, msg: '参数不完整' });
 
-    const user = await db.User.findOne({ where: { phone } });
+    const { Op } = require('sequelize');
+    const where = phone
+      ? { phone }
+      : { [Op.or]: [{ username }, { phone: username }] };
+    const user = await db.User.findOne({ where, include: [{ model: db.Role, as: 'role' }] });
     if (!user) return res.json({ code: 400, msg: '用户不存在' });
     if (!user.status) return res.json({ code: 400, msg: '账号已被禁用' });
 
     const valid = await bcrypt.compare(password, user.password);
     if (!valid) return res.json({ code: 400, msg: '密码错误' });
 
+    const permissions = await getUserPermissions(user);
     const token = jwt.sign({ id: user.id }, config.jwt.secret, { expiresIn: config.jwt.expiresIn });
     res.json({
       code: 200, msg: '登录成功', data: {
-        token, user: { id: user.id, nickname: user.nickname, avatar: user.avatar, role: user.role }
+        token, user: {
+          id: user.id, nickname: user.nickname, avatar: user.avatar,
+          role_id: user.role_id, role: user.role ? { id: user.role.id, name: user.role.name, display_name: user.role.display_name } : null,
+          permissions,
+        }
       }
     });
   } catch (e) {
@@ -46,8 +56,14 @@ exports.login = async (req, res) => {
 
 exports.getProfile = async (req, res) => {
   try {
-    const user = await db.User.findByPk(req.user.id, { attributes: { exclude: ['password'] } });
-    res.json({ code: 200, data: user });
+    const user = await db.User.findByPk(req.user.id, {
+      attributes: { exclude: ['password'] },
+      include: [{ model: db.Role, as: 'role' }],
+    });
+    const permissions = await getUserPermissions(user);
+    const data = user.toJSON();
+    data.permissions = permissions;
+    res.json({ code: 200, data });
   } catch (e) {
     res.json({ code: 500, msg: e.message });
   }
