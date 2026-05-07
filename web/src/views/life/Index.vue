@@ -112,13 +112,13 @@
           <div class="bazi-section">
             <div class="bazi-title">选择你的八字</div>
             <el-row :gutter="12" v-for="(label, idx) in baziLabels" :key="idx">
-              <el-col :span="4"><div class="bazi-label">{{ label }}</div></el-col>
-              <el-col :span="10">
+              <el-col :xs="6" :sm="4"><div class="bazi-label">{{ label }}</div></el-col>
+              <el-col :xs="9" :sm="10">
                 <el-select v-model="form.bazi[baziKeys[idx].gan]" placeholder="天干" size="large" style="width:100%">
                   <el-option v-for="g in tianGan" :key="g" :label="g" :value="g" />
                 </el-select>
               </el-col>
-              <el-col :span="10">
+              <el-col :xs="9" :sm="10">
                 <el-select v-model="form.bazi[baziKeys[idx].zhi]" placeholder="地支" size="large" style="width:100%">
                   <el-option v-for="z in diZhi" :key="z" :label="z" :value="z" />
                 </el-select>
@@ -152,36 +152,41 @@
 
       <!-- 游戏进行中 -->
       <div v-if="step === 'playing'" class="step-section step-playing">
-        <div class="game-header">
-          <div class="game-info">
-            <el-tag size="small">{{ gameData.gender }}</el-tag>
-            <el-tag size="small" type="info">{{ currentWorldName }}</el-tag>
-            <el-tag size="small" type="warning">{{ gameData.age }}岁</el-tag>
+        <div class="game-top-bar">
+          <div class="game-header">
+            <div class="game-info">
+              <el-tag size="small">{{ gameData.gender }}</el-tag>
+              <el-tag size="small" type="info">{{ currentWorldName }}</el-tag>
+              <el-tag size="small" type="warning">{{ gameData.age }}岁</el-tag>
+            </div>
+            <el-button size="small" @click="doRestart" :loading="restarting">重新开始</el-button>
           </div>
-          <el-button size="small" @click="doRestart" :loading="restarting">重新开始</el-button>
-        </div>
 
-        <div class="attr-bar-horizontal">
-          <div v-for="(item, key) in currentAttrConfig" :key="key" class="abh-item">
-            <span class="abh-emoji">{{ item.emoji }}</span>
-            <el-progress :percentage="gameData.attrs[key] * 10" :stroke-width="10" :color="getAttrColor(gameData.attrs[key])" :format="() => gameData.attrs[key]" style="flex:1" />
+          <div class="attr-bar-horizontal">
+            <div class="abh-attrs">
+              <div v-for="(item, key) in currentAttrConfig" :key="key" class="abh-item">
+                <span class="abh-emoji">{{ item.emoji }}</span>
+                <el-progress :percentage="gameData.attrs[key] * 10" :stroke-width="10" :color="getAttrColor(gameData.attrs[key])" :format="() => gameData.attrs[key]" style="flex:1" />
+              </div>
+            </div>
+            <div v-if="gameData.talents && gameData.talents.length" class="abh-talents">
+              <span class="abh-talents-label">天赋</span>
+              <el-tag v-for="t in gameData.talents" :key="t.name" :type="t.rarity === 'epic' ? 'danger' : t.rarity === 'rare' ? 'warning' : 'info'" size="small">{{ t.name }}</el-tag>
+            </div>
           </div>
-          <div class="abh-talents">
-            <el-tag v-for="t in gameData.talents" :key="t.name" :type="t.rarity === 'epic' ? 'danger' : t.rarity === 'rare' ? 'warning' : 'info'" size="small">{{ t.name }}</el-tag>
+
+          <div v-if="background" class="panel intro-panel" @click="!gameStarted && !choosing && startGame()">
+            <div class="panel-title">你的出生</div>
+            <div class="background-text">{{ background }}</div>
+            <div v-if="!gameStarted && choosing" class="loading-box">
+              <el-icon class="loading-icon" :size="20"><Loading /></el-icon>
+              <span>AI正在生成你的命运...</span>
+            </div>
+            <div v-if="!gameStarted && !choosing" class="click-hint">点击任意处开始人生</div>
           </div>
         </div>
 
         <div class="game-feed-area">
-          <div v-if="background" class="panel intro-panel" @click="!gameStarted && !choosing && startGame()">
-              <div class="panel-title">你的出生</div>
-              <div class="background-text">{{ background }}</div>
-              <div v-if="!gameStarted && choosing" class="loading-box">
-                <el-icon class="loading-icon" :size="20"><Loading /></el-icon>
-                <span>AI正在生成你的命运...</span>
-              </div>
-              <div v-if="!gameStarted && !choosing" class="click-hint">点击任意处开始人生</div>
-            </div>
-
             <div v-if="gameStarted" class="panel feed-panel" @click="onFeedClick">
               <div class="feed-list" ref="feedRef">
               <div v-for="(item, idx) in feedItems" :key="idx" class="feed-item">
@@ -214,17 +219,17 @@
               <div v-if="pendingItems.length > 0 && !choosing" class="feed-continue">
                 点击继续...
               </div>
+            </div>
+          </div>
 
-              <div v-if="choosing && !streamShowing" class="loading-box">
+              <div v-if="choosing && gameStarted && !streamShowing" class="loading-box stream-loading-bar">
                 <el-icon class="loading-icon" :size="20"><Loading /></el-icon>
                 <span>命运正在抉择中...</span>
               </div>
-              <div v-if="choosing && streamShowing" class="stream-box">
+              <div v-if="choosing && gameStarted && streamShowing" class="stream-box stream-loading-bar">
                 <div class="stream-text">{{ streamText }}</div>
                 <span class="stream-cursor">▊</span>
               </div>
-            </div>
-          </div>
 
           <div v-if="aiLoading && !gameStarted" class="panel">
             <div v-if="streamShowing" class="stream-box">
@@ -309,45 +314,48 @@
       <div v-if="step === 'ending'" class="step-section step-ending">
         <div class="ending-card">
           <div class="ending-icon">🏆</div>
-          <div class="ending-title">{{ ending.ending?.title || '人生落幕' }}</div>
-          <div class="ending-name">"{{ ending.ending?.title_name || '' }}"</div>
-          <div class="ending-score"><span class="score-num">{{ ending.ending?.score || 0 }}</span><span class="score-unit">分</span></div>
 
-          <div class="ending-section">
-            <div class="panel-title">最终属性</div>
-            <div class="final-attrs">
-              <div v-for="(item, key) in currentAttrConfig" :key="key" class="fa-item">
-                <span class="fa-emoji">{{ item.emoji }}</span>
-                <span class="fa-label">{{ item.label }}</span>
-                <span class="fa-value">{{ ending.finalAttrs?.[key] || 0 }}</span>
+          <div v-if="endingLoading" class="ending-loading">
+            <div class="loading-box" style="flex-direction:column; padding:40px 0;">
+              <el-icon class="loading-icon" :size="32"><Loading /></el-icon>
+              <span style="margin-top:16px">AI正在总结你的一生...</span>
+            </div>
+          </div>
+
+          <template v-else>
+            <div class="ending-title">{{ ending.ending?.title || '人生落幕' }}</div>
+            <div class="ending-name">"{{ ending.ending?.title_name || '' }}"</div>
+            <div class="ending-score"><span class="score-num">{{ ending.ending?.score || 0 }}</span><span class="score-unit">分</span></div>
+
+            <div class="ending-section">
+              <div class="panel-title">最终属性</div>
+              <div class="final-attrs">
+                <div v-for="(item, key) in currentAttrConfig" :key="key" class="fa-item">
+                  <span class="fa-emoji">{{ item.emoji }}</span>
+                  <span class="fa-label">{{ item.label }}</span>
+                  <span class="fa-value">{{ ending.finalAttrs?.[key] || 0 }}</span>
+                </div>
               </div>
             </div>
-          </div>
 
-          <div v-if="decisionTimeline.length" class="ending-section">
-            <div class="panel-title">人生抉择</div>
-            <div class="timeline-list compact">
-              <div v-for="(t, idx) in decisionTimeline" :key="idx" class="timeline-item">
-                <div class="tl-age">{{ t.age }}岁</div>
-                <div class="tl-event">{{ t.event }}</div>
+            <div v-if="decisionTimeline.length" class="ending-section">
+              <div class="panel-title">人生抉择</div>
+              <div class="timeline-list compact">
+                <div v-for="(t, idx) in decisionTimeline" :key="idx" class="timeline-item">
+                  <div class="tl-age">{{ t.age }}岁</div>
+                  <div class="tl-event">{{ t.event }}</div>
+                </div>
               </div>
             </div>
-          </div>
 
-          <div class="ending-section" v-if="ending.ending?.summary">
-            <div class="panel-title">AI点评</div>
-            <div class="ending-summary">{{ ending.ending.summary }}</div>
-            <div class="ending-personality" v-if="ending.ending.personality_analysis">
-              <strong>性格分析：</strong>{{ ending.ending.personality_analysis }}
+            <div class="ending-section" v-if="ending.ending?.summary">
+              <div class="panel-title">AI点评</div>
+              <div class="ending-summary">{{ ending.ending.summary }}</div>
+              <div class="ending-personality" v-if="ending.ending.personality_analysis">
+                <strong>性格分析：</strong>{{ ending.ending.personality_analysis }}
+              </div>
             </div>
-          </div>
-
-          <div class="ending-section" v-if="!ending.ending?.summary && endingLoading">
-            <div class="loading-box">
-              <el-icon class="loading-icon" :size="20"><Loading /></el-icon>
-              <span>AI正在总结你的一生...</span>
-            </div>
-          </div>
+          </template>
 
           <div class="step-actions">
             <el-button type="primary" size="large" round @click="startOver" class="btn-main">再来一次</el-button>
@@ -429,7 +437,7 @@ const decisionTimeline = computed(() => {
     return !plainPhrases.some(p => t.event.includes(p));
   });
 })
-const totalPoints = computed(() => form.world === 'xianxia' ? 20 : 25)
+const totalPoints = computed(() => form.world === 'xianxia' ? 20 : 15)
 const remainingPoints = computed(() => {
   if (form.world === 'bazi') return 0
   return totalPoints.value - Object.values(form.attrs).reduce((a, b) => a + b, 0)
@@ -897,7 +905,7 @@ function buildPendingItems(data, prevLen) {
   const items = []
   const newEntries = (data.timeline || []).slice(prevLen)
   for (const entry of newEntries) {
-    items.push({ type: 'log', age: entry.age, text: entry.event, attrChange: items.length === 0 ? (data.attrChange || {}) : {} })
+    items.push({ type: 'log', age: entry.age, text: entry.event, attrChange: entry.attrChange || {} })
   }
   if (data.nextEvent) {
     items.push({ type: 'event', event: data.nextEvent })
@@ -1451,6 +1459,16 @@ function getAttrColor(val) {
 .attr-value { font-size: 24px; font-weight: 800; color: #6366f1; width: 36px; text-align: center; }
 .attr-btns { display: flex; gap: 8px; }
 
+.step-playing {
+  display: flex;
+  flex-direction: column;
+  min-height: calc(100vh - 72px);
+}
+.game-top-bar {
+  padding-top: 12px;
+  padding-bottom: 4px;
+  background: linear-gradient(135deg, #f8fafc 0%, #eef2ff 50%, #e0e7ff 100%);
+}
 .game-header {
   display: flex; justify-content: space-between; align-items: center;
   background: #fff; border-radius: 16px; padding: 18px 28px;
@@ -1461,18 +1479,19 @@ function getAttrColor(val) {
 .game-info { display: flex; align-items: center; gap: 12px; }
 
 .attr-bar-horizontal {
-  display: flex; align-items: center; gap: 18px; flex-wrap: wrap;
   background: #fff; border-radius: 16px; padding: 16px 24px;
   margin-bottom: 16px;
   border: 1px solid #e2e8f0;
   box-shadow: 0 1px 3px rgba(0,0,0,0.04);
 }
+.abh-attrs { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; }
 .abh-item { display: flex; align-items: center; gap: 8px; min-width: 160px; }
 .abh-emoji { font-size: 18px; }
 .abh-item :deep(.el-progress) { flex: 1; }
 .abh-item :deep(.el-progress__text) { font-size: 14px !important; color: #6366f1; }
 .abh-item :deep(.el-progress-bar__outer) { background: #f1f5f9; }
-.abh-talents { display: flex; gap: 8px; flex-wrap: wrap; margin-left: auto; }
+.abh-talents { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 10px; padding-top: 10px; border-top: 1px solid #f1f5f9; }
+.abh-talents-label { font-size: 13px; color: #94a3b8; font-weight: 600; }
 
 .game-feed-area { flex: 1; }
 
@@ -1490,8 +1509,15 @@ function getAttrColor(val) {
 .tl-age { color: #6366f1; font-weight: 700; white-space: nowrap; min-width: 48px; font-size: 15px; }
 .tl-event { color: #64748b; line-height: 1.6; font-size: 14px; }
 
-.intro-panel { text-align: left; cursor: pointer; transition: all 0.3s; }
+.intro-panel { text-align: left; cursor: pointer; transition: all 0.3s; margin-bottom: 0; }
 .intro-panel:hover { background: #f8fafc; }
+.intro-panel .background-text {
+  font-size: 15px;
+  color: #334155;
+  line-height: 1.7;
+  max-height: 80px;
+  overflow-y: auto;
+}
 .intro-talents { margin-top: 20px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .intro-label { font-size: 16px; color: #94a3b8; font-weight: 600; }
 .intro-attrs { margin-top: 16px; display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
@@ -1507,8 +1533,7 @@ function getAttrColor(val) {
 
 .feed-panel { padding: 0; cursor: pointer; }
 .feed-list {
-  max-height: calc(100vh - 280px);
-  overflow-y: auto; padding: 24px;
+  padding: 24px;
 }
 .feed-list::-webkit-scrollbar { width: 4px; }
 .feed-list::-webkit-scrollbar-thumb { background: #e2e8f0; border-radius: 2px; }
@@ -1642,6 +1667,20 @@ function getAttrColor(val) {
   display: flex; align-items: flex-start; padding: 12px 16px;
   background: rgba(0,0,0,0.03); border-radius: 8px; min-height: 60px;
 }
+.stream-loading-bar {
+  flex-shrink: 0;
+  border-top: 1px solid #e2e8f0;
+  background: #fff;
+  margin: 0;
+  min-height: 56px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 14px 20px;
+  font-size: 16px;
+  color: #64748b;
+}
 .stream-text { white-space: pre-wrap; word-break: break-all; line-height: 1.6; }
 .stream-cursor { animation: blink 0.8s infinite; color: var(--el-color-primary); font-size: 14px; }
 @keyframes blink { 0%,50% { opacity: 1; } 51%,100% { opacity: 0; } }
@@ -1680,4 +1719,84 @@ function getAttrColor(val) {
 :deep(.el-slider__runway) { background: #e2e8f0 !important; }
 :deep(.el-slider__bar) { background: linear-gradient(135deg, #6366f1, #4f46e5) !important; }
 :deep(.el-slider__button) { border-color: #6366f1 !important; background: #fff !important; }
+
+@media (max-width: 640px) {
+  .life-container { padding: 20px 16px; }
+  .section-icon { font-size: 48px; }
+  .section-title { font-size: 24px; margin-bottom: 16px; }
+  .section-desc { font-size: 15px; margin-bottom: 24px; }
+  
+  .world-cards { gap: 16px; }
+  .world-card { width: 100%; padding: 24px 20px; }
+  .world-icon { font-size: 40px; }
+  .world-name { font-size: 18px; }
+  
+  .talent-cards { gap: 12px; min-height: auto; padding-top: 10px; }
+  .talent-card-flip { width: 100px; height: 140px; }
+  .talent-name { font-size: 14px; }
+  .talent-desc { font-size: 10px; }
+  .talent-rarity-tag { font-size: 9px; letter-spacing: 1px; padding: 2px 6px; }
+  .talent-cards-selected { margin: 24px 0; }
+  .talent-selected-card { width: 120px; height: 168px; transform: scale(1); }
+  
+  .attr-row { flex-wrap: wrap; gap: 8px; }
+  .attr-emoji { font-size: 22px; width: 32px; }
+  .attr-label { font-size: 14px; width: 48px; }
+  .attr-value { font-size: 18px; width: 30px; }
+  .attr-slider-wrap { min-width: 120px; }
+  .attr-btns { flex-wrap: wrap; }
+  .gender-row { flex-wrap: wrap; gap: 12px; }
+  
+  .bazi-label { font-size: 13px; text-align: center; padding-top: 8px; }
+  .bazi-title { font-size: 17px; }
+  
+  .game-header { padding: 14px 20px; flex-wrap: wrap; gap: 8px; }
+  .game-info { flex-wrap: wrap; }
+  .abh-attrs { flex-direction: column; gap: 10px; }
+  .abh-item { min-width: unset; width: 100%; }
+  .panel { padding: 16px; }
+  .intro-panel .background-text { max-height: 200px; }
+  .event-title { font-size: 20px; }
+  .event-desc { font-size: 15px; }
+  .choice-btn { padding: 14px 18px; font-size: 15px; }
+  
+  .ending-card { padding: 32px 20px; }
+  .ending-icon { font-size: 48px; }
+  .ending-title { font-size: 24px; }
+  .ending-name { font-size: 18px; }
+  .score-num { font-size: 40px; }
+  .score-unit { font-size: 18px; }
+  .ending-summary { font-size: 15px; }
+  .ending-personality { font-size: 14px; padding: 16px; }
+  .final-attrs { gap: 10px; }
+  .fa-item { font-size: 14px; padding: 10px 14px; }
+  .fa-emoji { font-size: 18px; }
+  
+  .btn-main { min-width: unset; width: 100%; font-size: 16px; padding: 12px 24px; }
+  .step-actions { margin-top: 32px; flex-direction: column; align-items: stretch; }
+  
+  .stream-loading-bar { font-size: 14px; padding: 12px 16px; }
+  .mid-draw-panel { padding: 20px 16px; width: 95%; }
+  .mid-draw-cards { gap: 8px; flex-wrap: wrap; justify-content: center; }
+  .mid-draw-cards .talent-card-wrapper { flex: none; }
+  
+  .feed-text { font-size: 14px; }
+  .feed-entry { padding: 14px 16px; }
+  .feed-changes { gap: 6px; }
+  .change-tag { font-size: 12px; padding: 4px 10px; }
+  
+  .points-info { font-size: 17px; }
+  .talent-bar-label { font-size: 16px; }
+  
+  :deep(.el-radio-button__inner) { font-size: 14px; padding: 10px 16px; }
+  :deep(.el-input__inner) { font-size: 14px; }
+}
+
+@media (max-width: 375px) {
+  .section-title { font-size: 20px; }
+  .talent-card-flip { width: 85px; height: 119px; }
+  .talent-selected-card { width: 100px; height: 140px; }
+  .talent-name { font-size: 12px; }
+  .talent-desc { font-size: 9px; }
+}
 </style>

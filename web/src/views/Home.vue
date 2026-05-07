@@ -160,4 +160,23 @@ onMounted(fetchArticles)
   color: rgba(255,255,255,0.6);
 }
 .card-tags { margin-bottom: 10px; }
+
+@media (max-width: 640px) {
+  .hero { padding: 48px 0 40px; }
+  .hero-title { font-size: 26px; }
+  .hero-subtitle { font-size: 15px; margin-bottom: 24px; }
+  .hero-stats {
+    flex-direction: column;
+    gap: 16px;
+    padding: 16px 24px;
+  }
+  .stat-divider { width: 60px; height: 1px; }
+  .stat-num { font-size: 22px; }
+  .section-header { margin: 32px 0 20px; }
+  .card-cover-placeholder { height: 160px; font-size: 36px; }
+}
+
+@media (max-width: 375px) {
+  .hero-title { font-size: 22px; }
+}
 </style>

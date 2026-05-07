@@ -11,6 +11,9 @@
             {{ menu.name }}
           </router-link>
         </nav>
+        <div class="mobile-menu-btn" @click="menuOpen = !menuOpen">
+          <el-icon :size="24"><Menu /></el-icon>
+        </div>
         <div class="nav-right">
           <template v-if="user">
             <el-dropdown @command="handleCommand">
@@ -38,6 +41,36 @@
         </div>
       </div>
     </header>
+    <!-- 移动端侧边菜单 -->
+    <div class="mobile-menu-overlay" v-if="menuOpen" @click="menuOpen = false"></div>
+    <div class="mobile-menu" :class="{ open: menuOpen }">
+      <div class="mobile-menu-header">
+        <span class="mobile-menu-title">✦ 酸奶真君</span>
+        <el-icon class="mobile-menu-close" @click="menuOpen = false"><Close /></el-icon>
+      </div>
+      <nav class="mobile-menu-links">
+        <router-link v-for="menu in menus" :key="menu.id" :to="menu.path" class="mobile-menu-link" @click="menuOpen = false">
+          {{ menu.name }}
+        </router-link>
+        <router-link v-if="user && (user.role?.name === 'super_admin' || user.role === 'admin' || user.permissions?.length > 0)" to="/admin" class="mobile-menu-link" @click="menuOpen = false">
+          后台管理
+        </router-link>
+      </nav>
+      <div class="mobile-menu-footer">
+        <template v-if="user">
+          <div class="mobile-user-info">
+            <el-avatar :size="36" :src="user.avatar || undefined" class="user-avatar">
+              {{ user.nickname?.charAt(0) }}
+            </el-avatar>
+            <span class="nickname">{{ user.nickname }}</span>
+          </div>
+          <el-button type="danger" text @click="handleCommand('logout'); menuOpen = false">退出登录</el-button>
+        </template>
+        <template v-else>
+          <router-link to="/login" class="mobile-login-btn" @click="menuOpen = false">登录</router-link>
+        </template>
+      </div>
+    </div>
     <main class="main-content" :class="{ 'no-footer': isLifePage }">
       <router-view />
     </main>
@@ -68,13 +101,14 @@ import { useRouter, useRoute } from 'vue-router'
 import { useUserStore } from '../stores/user'
 import { getMenus } from '../api'
 import { storeToRefs } from 'pinia'
-import { Setting, SwitchButton } from '@element-plus/icons-vue'
+import { Setting, SwitchButton, Menu, Close } from '@element-plus/icons-vue'
 
 const router = useRouter()
 const route = useRoute()
 const userStore = useUserStore()
 const { user } = storeToRefs(userStore)
 const menus = ref([])
+const menuOpen = ref(false)
 
 const isLifePage = computed(() => route.path === '/life')
 
@@ -225,7 +259,132 @@ const handleCommand = (cmd) => {
 
 @media (max-width: 640px) {
   .nav-links { display: none; }
+  .mobile-menu-btn { display: flex; }
+  .nav-inner { gap: 16px; height: 56px; }
+  .logo span:not(.logo-icon) { font-size: 15px; }
+  .main-content { padding: 20px 0; }
+  .footer { padding: 28px 0; }
+  .footer-logo { font-size: 14px; }
   .footer-inner { flex-direction: column; gap: 16px; text-align: center; }
   .footer-links { text-align: center; }
+}
+
+/* 移动端汉堡菜单按钮 */
+.mobile-menu-btn {
+  display: none;
+  cursor: pointer;
+  padding: 8px;
+  color: var(--text);
+  align-items: center;
+  justify-content: center;
+}
+
+/* 移动端侧边菜单遮罩 */
+.mobile-menu-overlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(0, 0, 0, 0.5);
+  z-index: 200;
+  animation: fadeIn 0.3s ease;
+}
+
+/* 移动端侧边菜单 */
+.mobile-menu {
+  position: fixed;
+  top: 0;
+  right: -280px;
+  width: 280px;
+  height: 100vh;
+  background: var(--card-bg);
+  z-index: 201;
+  display: flex;
+  flex-direction: column;
+  transition: right 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  box-shadow: -4px 0 20px rgba(0, 0, 0, 0.1);
+}
+
+.mobile-menu.open {
+  right: 0;
+}
+
+.mobile-menu-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 20px;
+  border-bottom: 1px solid var(--border);
+}
+
+.mobile-menu-title {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--primary);
+}
+
+.mobile-menu-close {
+  cursor: pointer;
+  color: var(--text-secondary);
+  font-size: 20px;
+}
+
+.mobile-menu-links {
+  flex: 1;
+  padding: 16px 0;
+  overflow-y: auto;
+}
+
+.mobile-menu-link {
+  display: block;
+  padding: 14px 20px;
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--text);
+  transition: var(--transition);
+}
+
+.mobile-menu-link:hover {
+  background: rgba(99, 102, 241, 0.06);
+  color: var(--primary);
+}
+
+.mobile-menu-link.router-link-exact-active {
+  background: rgba(99, 102, 241, 0.08);
+  color: var(--primary);
+  font-weight: 600;
+  border-left: 3px solid var(--primary);
+}
+
+.mobile-menu-footer {
+  padding: 20px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.mobile-user-info {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.mobile-login-btn {
+  display: block;
+  width: 100%;
+  padding: 10px;
+  text-align: center;
+  background: var(--primary-bg);
+  color: #fff !important;
+  border-radius: var(--radius-sm);
+  font-size: 14px;
+  font-weight: 500;
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
 </style>

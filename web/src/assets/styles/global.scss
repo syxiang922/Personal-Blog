@@ -1,5 +1,10 @@
 * { margin: 0; padding: 0; box-sizing: border-box; }
 
+html {
+  touch-action: manipulation;
+  -webkit-touch-callout: none;
+}
+
 html, body {
   height: 100%;
 }
@@ -192,4 +197,41 @@ a:hover { color: var(--primary-light); }
 
 .animate-in {
   animation: fadeInUp 0.5s ease forwards;
+}
+
+/* 移动端基础样式 */
+@media (max-width: 640px) {
+  .container { padding: 0 16px; }
+  .page-header h1 { font-size: 22px; }
+  .page-header { padding: 32px 0 24px; }
+  .page-header p { font-size: 14px; }
+  .load-more { padding: 32px 0; }
+  .load-more button { padding: 10px 32px; font-size: 13px; }
+  
+  /* Element Plus 表格移动端适配 */
+  .el-table { font-size: 13px; }
+  .el-table .cell { padding: 0 8px; }
+  
+  /* Element Plus 表单移动端适配 */
+  .el-form-item { margin-bottom: 18px; }
+  .el-form-item__label { font-size: 13px; }
+  
+  /* Element Plus 按钮移动端适配 */
+  .el-button { font-size: 14px; }
+  
+  /* Element Plus 对话框移动端适配 */
+  .el-dialog { 
+    width: 90% !important; 
+    margin: 0 auto;
+  }
+  .el-dialog__body { padding: 16px; }
+  
+  /* 横向滚动容器 */
+  .scroll-x {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+  
+  /* 隐藏移动端不需要的元素 */
+  .hide-mobile { display: none !important; }
 }

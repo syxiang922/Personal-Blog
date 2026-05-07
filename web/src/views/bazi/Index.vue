@@ -23,10 +23,10 @@
           <div class="form-section">
             <div class="section-title">基本信息</div>
             <el-row :gutter="24">
-              <el-col :span="8">
+              <el-col :xs="24" :sm="8">
                 <el-form-item label="姓名"><el-input v-model="form.name" placeholder="请输入姓名" size="large" /></el-form-item>
               </el-col>
-              <el-col :span="8">
+              <el-col :xs="24" :sm="8">
                 <el-form-item label="性别">
                   <el-radio-group v-model="form.gender" size="large" class="radio-group">
                     <el-radio-button value="男">男</el-radio-button>
@@ -34,7 +34,7 @@
                   </el-radio-group>
                 </el-form-item>
               </el-col>
-              <el-col :span="8">
+              <el-col :xs="24" :sm="8">
                 <el-form-item label="历法">
                   <el-radio-group v-model="form.birthType" size="large" class="radio-group">
                     <el-radio-button value="solar">阳历</el-radio-button>
@@ -47,28 +47,28 @@
           <div class="form-section">
             <div class="section-title">出生日期</div>
             <el-row :gutter="16">
-              <el-col :span="7">
+              <el-col :xs="12" :sm="7">
                 <el-form-item label="年">
                   <el-select v-model="form.year" placeholder="选择年" size="large" filterable style="width:100%">
                     <el-option v-for="y in yearOptions" :key="y" :label="y + '年'" :value="y" />
                   </el-select>
                 </el-form-item>
               </el-col>
-              <el-col :span="5">
+              <el-col :xs="12" :sm="5">
                 <el-form-item label="月">
                   <el-select v-model="form.month" placeholder="月" size="large" style="width:100%">
                     <el-option v-for="m in 12" :key="m" :label="m + '月'" :value="m" />
                   </el-select>
                 </el-form-item>
               </el-col>
-              <el-col :span="5">
+              <el-col :xs="12" :sm="5">
                 <el-form-item label="日">
                   <el-select v-model="form.day" placeholder="日" size="large" style="width:100%">
                     <el-option v-for="d in 31" :key="d" :label="d + '日'" :value="d" />
                   </el-select>
                 </el-form-item>
               </el-col>
-              <el-col :span="7" v-if="form.birthType === 'lunar'">
+              <el-col :xs="12" :sm="7" v-if="form.birthType === 'lunar'">
                 <el-form-item label="闰月"><el-switch v-model="form.isLeapMonth" active-text="是" inactive-text="否" size="large" /></el-form-item>
               </el-col>
             </el-row>
@@ -76,14 +76,14 @@
           <div class="form-section">
             <div class="section-title">出生时辰</div>
             <el-row :gutter="16">
-              <el-col :span="12">
+              <el-col :xs="12" :sm="12">
                 <el-form-item label="时">
                   <el-select v-model="form.hour" placeholder="时辰" size="large" style="width:100%">
                     <el-option v-for="h in 24" :key="h-1" :label="`${String(h-1).padStart(2,'0')}时 (${zhiLabel(h-1)})`" :value="h-1" />
                   </el-select>
                 </el-form-item>
               </el-col>
-              <el-col :span="12">
+              <el-col :xs="12" :sm="12">
                 <el-form-item label="分">
                   <el-select v-model="form.minute" placeholder="分" size="large" style="width:100%">
                     <el-option v-for="m in 60" :key="m-1" :label="`${String(m-1).padStart(2,'0')}分`" :value="m-1" />
@@ -95,13 +95,13 @@
           <div class="form-section">
             <div class="section-title">出生地区（用于计算真太阳时）</div>
             <el-row :gutter="16">
-              <el-col :span="8">
+              <el-col :xs="24" :sm="8">
                 <el-form-item label="地区"><el-input v-model="form.region" placeholder="如：北京" size="large" /></el-form-item>
               </el-col>
-              <el-col :span="8">
+              <el-col :xs="12" :sm="8">
                 <el-form-item label="经度"><el-input-number v-model="form.longitude" :precision="2" :step="0.1" :min="73" :max="136" size="large" style="width:100%" /></el-form-item>
               </el-col>
-              <el-col :span="8">
+              <el-col :xs="12" :sm="8">
                 <el-form-item label="纬度"><el-input-number v-model="form.latitude" :precision="2" :step="0.1" :min="3" :max="54" size="large" style="width:100%" /></el-form-item>
               </el-col>
             </el-row>
@@ -470,5 +470,22 @@ function getWuXingClass(char) { return wuXingGan[char] || wuXingZhi[char] || '' 
   .date-info { flex-wrap: wrap; gap: 12px; }
   .date-divider { display: none; }
   .result-top { flex-direction: column; gap: 8px; align-items: flex-start; }
+}
+
+@media (max-width: 640px) {
+  .form-card, .history-card, .result-card { padding: 20px 16px; }
+  .form-section { padding: 16px 12px; }
+  .tabs { overflow-x: auto; }
+  .tab { padding: 10px 16px; font-size: 13px; white-space: nowrap; }
+  .gz-cell { width: 44px; height: 44px; font-size: 22px; }
+  .bazi-columns { gap: 8px; }
+  .bazi-col { padding: 12px 8px; }
+  .wx-gods { flex-wrap: wrap; gap: 8px; }
+  .god-tag { font-size: 12px; padding: 3px 12px; }
+  .interp-item { padding: 16px; gap: 12px; }
+  .interp-icon { font-size: 22px; }
+  .interp-text { font-size: 13px; }
+  .history-table { overflow-x: auto; }
+  .submit-btn { padding: 12px 32px; font-size: 15px; }
 }
 </style>

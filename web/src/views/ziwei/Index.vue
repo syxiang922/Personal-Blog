@@ -20,10 +20,10 @@
           <div class="form-section">
             <div class="section-title">基本信息</div>
             <el-row :gutter="24">
-              <el-col :span="8">
+              <el-col :xs="24" :sm="8">
                 <el-form-item label="姓名"><el-input v-model="form.name" placeholder="请输入姓名" size="large" /></el-form-item>
               </el-col>
-              <el-col :span="8">
+              <el-col :xs="24" :sm="8">
                 <el-form-item label="性别">
                   <el-radio-group v-model="form.gender" size="large" class="radio-group">
                     <el-radio-button value="男">男</el-radio-button>
@@ -31,7 +31,7 @@
                   </el-radio-group>
                 </el-form-item>
               </el-col>
-              <el-col :span="8">
+              <el-col :xs="24" :sm="8">
                 <el-form-item label="历法">
                   <el-tag type="info" size="large" style="width:100%;text-align:center">仅支持阳历</el-tag>
                 </el-form-item>
@@ -41,35 +41,35 @@
           <div class="form-section">
             <div class="section-title">出生日期与时辰</div>
             <el-row :gutter="16">
-              <el-col :span="5">
+              <el-col :xs="12" :sm="5">
                 <el-form-item label="年">
                   <el-select v-model="form.year" placeholder="年" size="large" filterable style="width:100%">
                     <el-option v-for="y in yearOptions" :key="y" :label="y+'年'" :value="y" />
                   </el-select>
                 </el-form-item>
               </el-col>
-              <el-col :span="4">
+              <el-col :xs="12" :sm="4">
                 <el-form-item label="月">
                   <el-select v-model="form.month" placeholder="月" size="large" style="width:100%">
                     <el-option v-for="m in 12" :key="m" :label="m+'月'" :value="m" />
                   </el-select>
                 </el-form-item>
               </el-col>
-              <el-col :span="4">
+              <el-col :xs="12" :sm="4">
                 <el-form-item label="日">
                   <el-select v-model="form.day" placeholder="日" size="large" style="width:100%">
                     <el-option v-for="d in 31" :key="d" :label="d+'日'" :value="d" />
                   </el-select>
                 </el-form-item>
               </el-col>
-              <el-col :span="5">
+              <el-col :xs="12" :sm="5">
                 <el-form-item label="时">
                   <el-select v-model="form.hour" placeholder="时辰" size="large" style="width:100%">
                     <el-option v-for="h in 24" :key="h-1" :label="`${String(h-1).padStart(2,'0')}时`" :value="h-1" />
                   </el-select>
                 </el-form-item>
               </el-col>
-              <el-col :span="6">
+              <el-col :xs="24" :sm="6">
                 <el-form-item label="地区经度">
                   <el-input-number v-model="form.longitude" :precision="2" :step="0.1" :min="73" :max="136" size="large" style="width:100%" />
                 </el-form-item>
@@ -341,5 +341,30 @@ async function handleCalculate() {
   .chart-grid { font-size: 11px; }
   .star-tag { font-size: 9px; padding: 1px 2px; }
   .cell-gong-name { font-size: 10px; }
+}
+
+@media (max-width: 640px) {
+  .form-card, .result-card { padding: 20px 16px; }
+  .form-section { padding: 16px 12px; }
+  .tabs { overflow-x: auto; }
+  .tab { padding: 10px 16px; font-size: 13px; white-space: nowrap; }
+  .chart-grid {
+    font-size: 9px;
+    gap: 1px;
+    overflow-x: auto;
+    min-width: 480px;
+  }
+  .chart-cell { padding: 4px; }
+  .star-tag { font-size: 8px; padding: 1px 2px; }
+  .cell-gong-name { font-size: 8px; }
+  .cell-ganzhi { font-size: 7px; }
+  .cell-zhi { font-size: 9px; }
+  .center-name { font-size: 14px; }
+  .center-info { font-size: 10px; }
+  .date-info { flex-wrap: wrap; gap: 12px; }
+  .date-divider { display: none; }
+  .result-top { flex-direction: column; gap: 8px; align-items: flex-start; }
+  .interp-item { padding: 16px; }
+  .submit-btn { padding: 12px 32px; font-size: 15px; }
 }
 </style>

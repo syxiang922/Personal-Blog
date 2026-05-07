@@ -174,4 +174,18 @@ onMounted(async () => {
   box-shadow: 0 2px 8px rgba(99,102,241,0.3);
 }
 .result { max-height: 400px; overflow-y: auto; }
+
+@media (max-width: 640px) {
+  .detail-card { padding: 20px 16px; }
+  .header-top { flex-direction: column; gap: 12px; }
+  .detail-header h1 { font-size: 20px; }
+  .badges { flex-shrink: 1; flex-wrap: wrap; }
+  .section h3 { font-size: 15px; }
+  .section p { font-size: 13px; }
+  .code-block { padding: 14px; font-size: 12px; }
+  .params-table { overflow-x: auto; }
+  .try-form { flex-direction: column; align-items: stretch; }
+  .try-field { flex-direction: column; align-items: stretch; gap: 4px; }
+  .try-field label { font-size: 12px; }
+}
 </style>

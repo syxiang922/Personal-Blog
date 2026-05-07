@@ -194,4 +194,13 @@ onMounted(fetchComments)
 }
 .reply-author { color: var(--primary); font-weight: 600; white-space: nowrap; }
 .reply-text { color: var(--text); flex: 1; }
+
+@media (max-width: 640px) {
+  .comment-section { padding: 20px 16px; }
+  .comment-form { padding: 16px; }
+  .comment-content { padding-left: 0; margin-top: 8px; }
+  .replies { margin-left: 16px; padding: 12px; }
+  .reply-item { flex-wrap: wrap; gap: 4px; }
+  .reply-text { flex-basis: 100%; padding-left: 32px; }
+}
 </style>

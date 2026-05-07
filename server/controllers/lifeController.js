@@ -28,7 +28,7 @@ const WORLD_ATTRS = {
 };
 
 const WORLD_TOTAL_POINTS = {
-  modern: 25,
+  modern: 15,
   xianxia: 20,
 };
 
@@ -178,6 +178,22 @@ function getPlainEvent(world, age) {
   const picked = finalPool[Math.floor(Math.random() * finalPool.length)];
   usedEvents.add(picked.text);
   return picked;
+}
+
+function ensureMinChoices(event) {
+  if (!event || !event.choices) return event;
+  if (event.choices.length >= 2) return event;
+  const defaults = [
+    { id: 'a', text: '坦然接受' },
+    { id: 'b', text: '主动改变' },
+    { id: 'c', text: '顺其自然' },
+  ];
+  const existing = new Set(event.choices.map(c => c.id));
+  for (const d of defaults) {
+    if (event.choices.length >= 3) break;
+    if (!existing.has(d.id)) event.choices.push(d);
+  }
+  return event;
 }
 
 function generateUUID() {
@@ -410,7 +426,7 @@ function getWorldHint(world) {
     return '修仙世界：事件围绕修炼/境界/门派/灵宝/仙缘。属性含义：health=体质、strength=战力、intelligence=悟性、luck=气运。';
   }
   if (world === 'bazi') {
-    return '八字世界：事件结合八字命理/运势起伏，融入传统命理元素。';
+    return '八字世界：事件结合八字命理/运势起伏，融入传统命理元素。必须严格返回3个不同选项，代表面对命运的不同态度。';
   }
   return '现代都市世界：事件贴近现实生活。';
 }
@@ -534,7 +550,7 @@ JSON：{"log":"时光飞逝,你${firstAge}岁了","attrChange":{},"isDead":false
       game.attrs = newAttrs;
       game.timeline = timeline;
       game.age = aiResult.nextEvent?.age || firstAge;
-      game.current_event = aiResult.nextEvent;
+      game.current_event = ensureMinChoices(aiResult.nextEvent);
       await game.save();
 
       return sendResult({
@@ -657,7 +673,7 @@ JSON：{"log":"结果","attrChange":{"health":0},"isDead":false,"nextEvent":{"ag
             }
             timeline.push({ age: a, event: evt.text, attrChange: evtAttr });
           }
-          game.current_event = aiResult.nextEvent;
+          game.current_event = ensureMinChoices(aiResult.nextEvent);
           game.age = actualNextAge;
         }
 

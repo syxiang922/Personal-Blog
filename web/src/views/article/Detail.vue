@@ -90,4 +90,17 @@ onMounted(async () => {
   margin: 16px 0;
   color: var(--text-secondary);
 }
+
+@media (max-width: 640px) {
+  .article-card { padding: 24px 20px; }
+  .article-title { font-size: 22px; margin-bottom: 16px; }
+  .article-meta { gap: 10px; flex-wrap: wrap; font-size: 12px; margin-bottom: 24px; padding-bottom: 20px; }
+  .article-content { font-size: 14px; }
+  .article-content :deep(pre) { padding: 14px; font-size: 12px; }
+  .article-content :deep(blockquote) { padding: 10px 14px; }
+  .article-content :deep(h1),
+  .article-content :deep(h2),
+  .article-content :deep(h3) { margin: 20px 0 10px; }
+  .article-content :deep(img) { margin: 16px 0; }
+}
 </style>

@@ -226,8 +226,8 @@ app.use((err, req, res, next) => {
       });
     }
 
-    app.listen(config.port, '127.0.0.1', () => {
-      console.log(`服务器运行在 http://127.0.0.1:${config.port}`);
+    app.listen(config.port, '0.0.0.0', () => {
+      console.log(`服务器运行在 http://0.0.0.0:${config.port}`);
     });
   } catch (err) {
     console.error('启动失败:', err.message);

@@ -59,4 +59,10 @@ onMounted(async () => {
 .placeholder-icon { font-size: 48px; display: block; margin-bottom: 16px; }
 .placeholder-content h2 { font-size: 24px; font-weight: 700; margin-bottom: 8px; color: var(--text); }
 .placeholder-content p { color: var(--text-muted); font-size: 15px; }
+
+@media (max-width: 640px) {
+  .about-card { padding: 24px 20px; min-height: auto; }
+  .placeholder-icon { font-size: 36px; }
+  .placeholder-content h2 { font-size: 20px; }
+}
 </style>
