@@ -2,12 +2,14 @@ const router = require('express').Router();
 const baziService = require('../services/baziService');
 const ziweiService = require('../services/ziweiService');
 
-router.post('/bazi/calculate', baziService.calculate);
-router.get('/bazi/history', baziService.getHistory);
-router.get('/bazi/history/:id', baziService.getHistoryDetail);
-router.delete('/bazi/history/:id', baziService.deleteHistory);
+const { optionalAuth } = require('../middleware/auth');
 
-router.post('/ziwei/calculate', ziweiService.ziweiCalculate);
+router.post('/bazi/calculate', optionalAuth, baziService.calculate);
+router.get('/bazi/history', optionalAuth, baziService.getHistory);
+router.get('/bazi/history/:id', optionalAuth, baziService.getHistoryDetail);
+router.delete('/bazi/history/:id', optionalAuth, baziService.deleteHistory);
+
+router.post('/ziwei/calculate', optionalAuth, ziweiService.ziweiCalculate);
 
 router.get('/meihua', (req, res) => res.json({ code: 200, msg: '梅花解析接口开发中' }));
 router.get('/liuyao', (req, res) => res.json({ code: 200, msg: '六爻解析接口开发中' }));

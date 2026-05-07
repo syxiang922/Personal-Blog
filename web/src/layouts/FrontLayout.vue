@@ -38,13 +38,14 @@
         </div>
       </div>
     </header>
-    <main class="main-content">
+    <main class="main-content" :class="{ 'no-footer': isLifePage }">
       <router-view />
     </main>
-    <footer class="footer">
+    <footer class="footer" v-if="!isLifePage">
       <div class="container footer-inner">
         <div class="footer-brand">
           <span class="footer-logo">✦ 酸奶真君的神秘小站</span>
+          <p class="footer-desc">探索技术的无限可能</p>
         </div>
         <div class="footer-links">
           <p>&copy; 2026 All rights reserved.</p>
@@ -62,17 +63,20 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
-import { useRouter } from 'vue-router'
+import { ref, computed, onMounted } from 'vue'
+import { useRouter, useRoute } from 'vue-router'
 import { useUserStore } from '../stores/user'
 import { getMenus } from '../api'
 import { storeToRefs } from 'pinia'
 import { Setting, SwitchButton } from '@element-plus/icons-vue'
 
 const router = useRouter()
+const route = useRoute()
 const userStore = useUserStore()
 const { user } = storeToRefs(userStore)
 const menus = ref([])
+
+const isLifePage = computed(() => route.path === '/life')
 
 onMounted(async () => {
   const res = await getMenus({ type: 'front' })
@@ -179,37 +183,49 @@ const handleCommand = (cmd) => {
   box-shadow: 0 4px 12px rgba(99,102,241,0.4);
 }
 .main-content {
-  min-height: calc(100vh - 64px - 100px);
+  flex: 1;
   padding: 32px 0;
   background: var(--bg);
 }
+.main-content.no-footer {
+  padding: 0;
+}
 .footer {
-  background: #1e293b;
-  padding: 32px 0;
+  background: linear-gradient(135deg, #1e293b 0%, #0f172a 100%);
+  padding: 40px 0;
 }
 .footer-inner {
   display: flex;
   justify-content: space-between;
-  align-items: center;
+  align-items: flex-start;
+}
+.footer-brand {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
 .footer-logo {
   font-size: 16px;
   font-weight: 600;
   color: #f1f5f9;
 }
+.footer-desc {
+  font-size: 13px;
+  color: #94a3b8;
+}
 .footer-links { text-align: right; }
 .footer-links p {
   font-size: 13px;
   color: #94a3b8;
-  margin-bottom: 4px;
+  margin-bottom: 8px;
 }
 .footer-links a, .footer-links .router-link-exact-active { color: #94a3b8; transition: var(--transition); text-decoration: none; }
 .footer-links a:hover, .footer-links .router-link-exact-active:hover { color: var(--accent-light); }
-.footer-divider { color: #475569; margin: 0 6px; }
+.footer-divider { color: #475569; margin: 0 8px; }
 
 @media (max-width: 640px) {
   .nav-links { display: none; }
-  .footer-inner { flex-direction: column; gap: 12px; text-align: center; }
+  .footer-inner { flex-direction: column; gap: 16px; text-align: center; }
   .footer-links { text-align: center; }
 }
 </style>

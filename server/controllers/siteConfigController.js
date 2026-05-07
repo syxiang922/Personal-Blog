@@ -1,4 +1,5 @@
 const db = require('../models');
+const { log } = require('../services/logService');
 
 exports.get = async (req, res) => {
   try {
@@ -32,6 +33,7 @@ exports.set = async (req, res) => {
         }
       }
     }
+    await log('admin', `更新站点配置: ${body.key || Object.keys(body).join(',')}`, { req });
     res.json({ code: 200, msg: '保存成功' });
   } catch (e) {
     res.json({ code: 500, msg: e.message });

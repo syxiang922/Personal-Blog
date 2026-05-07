@@ -27,6 +27,7 @@ const routes = [
       { path: 'menus', name: 'AdminMenus', component: () => import('../admin/views/Menus.vue') },
       { path: 'members', name: 'AdminMembers', component: () => import('../admin/views/Members.vue') },
       { path: 'logs', name: 'AdminLogs', component: () => import('../admin/views/Logs.vue') },
+      { path: 'logs/:type', name: 'AdminLogsByType', component: () => import('../admin/views/Logs.vue') },
       { path: 'config', name: 'AdminConfig', component: () => import('../admin/views/Config.vue') },
       { path: 'accounts', name: 'AdminAccounts', component: () => import('../admin/views/Accounts.vue') },
       { path: 'roles', name: 'AdminRoles', component: () => import('../admin/views/Roles.vue') },

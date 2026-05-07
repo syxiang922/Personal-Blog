@@ -125,4 +125,105 @@ async function callAI(systemPrompt, userPrompt) {
   }
 }
 
-module.exports = { callAI, getConfig };
+async function callAIStream(systemPrompt, userPrompt, onChunk) {
+  const config = await getConfig();
+  if (!config || !config.apiKey || !config.endpoint) {
+    throw new Error('AI未配置');
+  }
+
+  const anthropic = isAnthropicAPI(config.endpoint);
+
+  if (anthropic) {
+    const result = await callAI(systemPrompt, userPrompt);
+    if (onChunk) onChunk(JSON.stringify(result));
+    return result;
+  }
+
+  const body = {
+    model: config.model || 'MiniMax-M2.7',
+    messages: [
+      { role: 'system', content: systemPrompt },
+      { role: 'user', content: userPrompt },
+    ],
+    temperature: config.temperature || 0.9,
+    max_tokens: config.maxTokens || 2000,
+    stream: true,
+  };
+
+  const resp = await fetch(config.endpoint, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'Authorization': `Bearer ${config.apiKey}`,
+    },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(90000),
+  });
+
+  if (!resp.ok) {
+    const text = await resp.text().catch(() => '');
+    throw new Error(`AI接口返回错误 ${resp.status}：${text.substring(0, 200)}`);
+  }
+
+  let fullContent = '';
+  const decoder = new TextDecoder();
+
+  if (resp.body && typeof resp.body[Symbol.asyncIterator] === 'function') {
+    for await (const chunk of resp.body) {
+      const text = decoder.decode(chunk, { stream: true });
+      const lines = text.split('\n');
+      for (const line of lines) {
+        const trimmed = line.trim();
+        if (!trimmed || !trimmed.startsWith('data:')) continue;
+        const data = trimmed.slice(5).trim();
+        if (data === '[DONE]') continue;
+        try {
+          const json = JSON.parse(data);
+          const delta = json.choices?.[0]?.delta?.content;
+          if (delta) {
+            fullContent += delta;
+            if (onChunk) onChunk(delta);
+          }
+        } catch {}
+      }
+    }
+  } else {
+    const text = await resp.text();
+    const data = JSON.parse(text);
+    fullContent = data.choices?.[0]?.message?.content || '';
+  }
+
+  if (!fullContent) throw new Error('AI返回内容为空');
+
+  let cleanContent = fullContent;
+  try {
+    return JSON.parse(cleanContent);
+  } catch {
+    const jsonMatch = cleanContent.match(/\{[\s\S]*\}/);
+    if (jsonMatch) cleanContent = jsonMatch[0];
+    cleanContent = cleanContent
+      .replace(/[\u201c\u201d]/g, '"')
+      .replace(/[\u2018\u2019]/g, "'")
+      .replace(/,(\s*[}\]])/g, '$1');
+    try {
+      return JSON.parse(cleanContent);
+    } catch {
+      let fixed = cleanContent;
+      const openBraces = (fixed.match(/\{/g) || []).length;
+      const closeBraces = (fixed.match(/\}/g) || []).length;
+      const openBrackets = (fixed.match(/\[/g) || []).length;
+      const closeBrackets = (fixed.match(/\]/g) || []).length;
+      for (let i = 0; i < openBrackets - closeBrackets; i++) fixed += ']';
+      for (let i = 0; i < openBraces - closeBraces; i++) fixed += '}';
+      fixed = fixed.replace(/"(\w+)"\s*:\s*"[^"]*$/g, (m) => m + '"');
+      fixed = fixed.replace(/"(\w+)"\s*:\s*[^}\]"]*$/g, (m) => m + '}');
+      try {
+        return JSON.parse(fixed);
+      } catch {
+        throw new Error('AI返回格式解析失败');
+      }
+    }
+  }
+}
+
+module.exports = { callAI, callAIStream, getConfig };

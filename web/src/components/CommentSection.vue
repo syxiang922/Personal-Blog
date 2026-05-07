@@ -98,28 +98,28 @@ onMounted(fetchComments)
 .comment-section {
   background: #fff;
   border-radius: var(--radius-lg);
-  padding: 28px;
+  padding: 32px;
   box-shadow: var(--shadow);
   border: 1px solid var(--border);
 }
 .section-title {
   font-size: 18px;
   font-weight: 700;
-  margin-bottom: 20px;
+  margin-bottom: 24px;
   color: var(--text);
 }
 .comment-form {
   background: #f8fafc;
   border-radius: var(--radius);
-  padding: 20px;
-  margin-bottom: 24px;
+  padding: 24px;
+  margin-bottom: 28px;
   border: 1px solid var(--border);
 }
 .form-user {
   display: flex;
   align-items: center;
   gap: 10px;
-  margin-bottom: 12px;
+  margin-bottom: 16px;
 }
 .form-avatar {
   background: var(--primary-bg) !important;
@@ -127,25 +127,26 @@ onMounted(fetchComments)
   font-weight: 600;
 }
 .form-name { font-weight: 500; font-size: 14px; }
-.comment-input { margin-bottom: 12px; }
+.comment-input { margin-bottom: 16px; }
 .form-actions { display: flex; justify-content: flex-end; }
 .submit-btn {
   background: var(--primary-bg) !important;
   border: none !important;
   border-radius: var(--radius-sm) !important;
+  box-shadow: 0 2px 8px rgba(99,102,241,0.3);
 }
 .login-tip {
-  padding: 20px;
+  padding: 24px;
   background: #f8fafc;
   border-radius: var(--radius);
-  margin-bottom: 20px;
+  margin-bottom: 24px;
   font-size: 14px;
   color: var(--text-secondary);
   text-align: center;
   border: 1px dashed var(--border);
 }
 .comment-item {
-  padding: 20px 0;
+  padding: 24px 0;
   border-bottom: 1px solid #f1f5f9;
 }
 .comment-item:last-child { border-bottom: none; }
@@ -162,16 +163,16 @@ onMounted(fetchComments)
 }
 .comment-info { display: flex; flex-direction: column; }
 .comment-author { font-size: 14px; font-weight: 600; color: var(--text); }
-.comment-time { font-size: 12px; color: var(--text-muted); }
+.comment-time { font-size: 12px; color: var(--text-muted); margin-top: 2px; }
 .comment-content {
-  margin-top: 10px;
+  margin-top: 12px;
   font-size: 14px;
   padding-left: 48px;
   line-height: 1.7;
   color: var(--text);
 }
 .replies {
-  margin-top: 12px;
+  margin-top: 16px;
   margin-left: 48px;
   padding: 16px;
   background: #f8fafc;
@@ -183,7 +184,7 @@ onMounted(fetchComments)
   align-items: center;
   gap: 8px;
   font-size: 13px;
-  padding: 6px 0;
+  padding: 8px 0;
 }
 .reply-avatar {
   background: var(--accent) !important;

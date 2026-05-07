@@ -1,6 +1,7 @@
 const router = require('express').Router();
 const calendarService = require('../services/calendarService');
 const { ipRateLimit } = require('../middleware/rateLimit');
+const { log } = require('../services/logService');
 const db = require('../models');
 
 router.get('/calendar', async (req, res, next) => {
@@ -18,6 +19,7 @@ router.get('/calendar', async (req, res, next) => {
       response_time: Date.now() - startTime,
       user_agent: req.headers['user-agent'],
     }).catch(() => {});
+    log('api', `调用万年历: ${JSON.stringify(req.query)}`, { req }).catch(() => {});
     return originalJson(data);
   };
 

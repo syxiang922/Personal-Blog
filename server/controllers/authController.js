@@ -3,6 +3,7 @@ const jwt = require('jsonwebtoken');
 const config = require('../config');
 const db = require('../models');
 const { getUserPermissions } = require('../middleware/permission');
+const { log } = require('../services/logService');
 
 exports.register = async (req, res) => {
   try {
@@ -15,6 +16,8 @@ exports.register = async (req, res) => {
     const hashed = await bcrypt.hash(password, 10);
     const user = await db.User.create({ phone, password: hashed, nickname });
     const token = jwt.sign({ id: user.id }, config.jwt.secret, { expiresIn: config.jwt.expiresIn });
+
+    await log('admin', `用户注册: ${nickname}`, { req: { ...req, user: { id: user.id } } });
 
     res.json({ code: 200, msg: '注册成功', data: { token, user: { id: user.id, nickname: user.nickname, avatar: user.avatar } } });
   } catch (e) {
@@ -32,14 +35,26 @@ exports.login = async (req, res) => {
       ? { phone }
       : { [Op.or]: [{ username }, { phone: username }] };
     const user = await db.User.findOne({ where, include: [{ model: db.Role, as: 'role' }] });
-    if (!user) return res.json({ code: 400, msg: '用户不存在' });
-    if (!user.status) return res.json({ code: 400, msg: '账号已被禁用' });
+    if (!user) {
+      await log('admin', `登录失败-用户不存在: ${phone || username}`, { req });
+      return res.json({ code: 400, msg: '用户不存在' });
+    }
+    if (!user.status) {
+      await log('admin', `登录失败-账号已禁用: ${user.nickname}`, { req: { ...req, user: { id: user.id } } });
+      return res.json({ code: 400, msg: '账号已被禁用' });
+    }
 
     const valid = await bcrypt.compare(password, user.password);
-    if (!valid) return res.json({ code: 400, msg: '密码错误' });
+    if (!valid) {
+      await log('admin', `登录失败-密码错误: ${user.nickname}`, { req: { ...req, user: { id: user.id } } });
+      return res.json({ code: 400, msg: '密码错误' });
+    }
 
     const permissions = await getUserPermissions(user);
     const token = jwt.sign({ id: user.id }, config.jwt.secret, { expiresIn: config.jwt.expiresIn });
+
+    await log('admin', `用户登录: ${user.nickname}`, { req: { ...req, user: { id: user.id } } });
+
     res.json({
       code: 200, msg: '登录成功', data: {
         token, user: {

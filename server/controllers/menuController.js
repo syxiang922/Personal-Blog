@@ -1,4 +1,5 @@
 const db = require('../models');
+const { log } = require('../services/logService');
 
 exports.list = async (req, res) => {
   try {
@@ -33,6 +34,7 @@ exports.adminList = async (req, res) => {
 exports.create = async (req, res) => {
   try {
     const menu = await db.Menu.create(req.body);
+    await log('admin', `创建菜单: ${menu.name}`, { req });
     res.json({ code: 200, msg: '创建成功', data: menu });
   } catch (e) {
     res.json({ code: 500, msg: e.message });
@@ -42,6 +44,7 @@ exports.create = async (req, res) => {
 exports.update = async (req, res) => {
   try {
     await db.Menu.update(req.body, { where: { id: req.params.id } });
+    await log('admin', `更新菜单ID: ${req.params.id}`, { req });
     res.json({ code: 200, msg: '更新成功' });
   } catch (e) {
     res.json({ code: 500, msg: e.message });
@@ -51,6 +54,7 @@ exports.update = async (req, res) => {
 exports.remove = async (req, res) => {
   try {
     await db.Menu.destroy({ where: { id: req.params.id } });
+    await log('admin', `删除菜单ID: ${req.params.id}`, { req });
     res.json({ code: 200, msg: '删除成功' });
   } catch (e) {
     res.json({ code: 500, msg: e.message });

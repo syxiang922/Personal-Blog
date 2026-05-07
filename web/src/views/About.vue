@@ -29,7 +29,7 @@ onMounted(async () => {
 .about-card {
   background: #fff;
   border-radius: var(--radius-lg);
-  padding: 40px;
+  padding: 48px;
   box-shadow: var(--shadow);
   border: 1px solid var(--border);
   min-height: 400px;

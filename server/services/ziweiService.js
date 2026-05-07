@@ -1,4 +1,5 @@
 const db = require('../models');
+const { log } = require('../services/logService');
 
 const TIAN_GAN = ['甲', '乙', '丙', '丁', '戊', '己', '庚', '辛', '壬', '癸'];
 const DI_ZHI = ['子', '丑', '寅', '卯', '辰', '巳', '午', '未', '申', '酉', '戌', '亥'];
@@ -323,6 +324,8 @@ exports.ziweiCalculate = async (req, res) => {
       interpretation,
       region, longitude, latitude,
     };
+
+    await log('xuanxue', `紫微斗数计算: ${name || '匿名'}, ${year}/${month}/${day}`, { req });
 
     res.json({ code: 200, data: result });
   } catch (e) {

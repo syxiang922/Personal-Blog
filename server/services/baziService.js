@@ -1,4 +1,5 @@
 const db = require('../models');
+const { log } = require('../services/logService');
 
 const TIAN_GAN = ['甲', '乙', '丙', '丁', '戊', '己', '庚', '辛', '壬', '癸'];
 const DI_ZHI = ['子', '丑', '寅', '卯', '辰', '巳', '午', '未', '申', '酉', '戌', '亥'];
@@ -379,6 +380,8 @@ exports.calculate = async (req, res) => {
     });
     result.historyId = history.id;
 
+    await log('xuanxue', `八字计算: ${name || '匿名'}, ${year}/${month}/${day}`, { req });
+
     res.json({ code: 200, data: result });
   } catch (e) {
     console.error(e);
@@ -435,6 +438,7 @@ exports.deleteHistory = async (req, res) => {
     if (req.user) where.user_id = req.user.id;
     const result = await db.BaziHistory.destroy({ where });
     if (!result) return res.json({ code: 404, msg: '记录不存在' });
+    await log('xuanxue', `删除八字记录ID:${id}`, { req });
     res.json({ code: 200, msg: '删除成功' });
   } catch (e) { res.json({ code: 500, msg: e.message }); }
 };

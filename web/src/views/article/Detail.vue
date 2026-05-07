@@ -32,16 +32,16 @@ onMounted(async () => {
 .article-card {
   background: #fff;
   border-radius: var(--radius-lg);
-  padding: 40px;
+  padding: 48px;
   box-shadow: var(--shadow);
   margin-bottom: 24px;
   border: 1px solid var(--border);
 }
 .article-title {
-  font-size: 28px;
+  font-size: 32px;
   font-weight: 700;
   color: var(--text);
-  margin-bottom: 16px;
+  margin-bottom: 20px;
   line-height: 1.4;
 }
 .article-meta {
@@ -50,8 +50,8 @@ onMounted(async () => {
   gap: 16px;
   color: var(--text-muted);
   font-size: 13px;
-  margin-bottom: 32px;
-  padding-bottom: 24px;
+  margin-bottom: 36px;
+  padding-bottom: 28px;
   border-bottom: 2px solid #f1f5f9;
 }
 .article-content {

@@ -61,7 +61,7 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, markRaw } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { useUserStore } from '../stores/user'
 import { getProfile, getAdminMenus } from '../api'
@@ -71,10 +71,10 @@ import {
   Key, Avatar, Star, Compass, Sunrise, Grid, MagicStick,
 } from '@element-plus/icons-vue'
 
-const iconMap = {
+const iconMap = markRaw({
   Odometer, Document, Connection, ChatDotRound, Menu: MenuIcon,
   User, TrendCharts, Setting, Key, Avatar, Star, Compass, Sunrise, Grid, MagicStick,
-}
+})
 
 const Menu = MenuIcon
 
@@ -149,7 +149,7 @@ const loadMenus = async () => {
     if (res.code === 200) {
       menus.value = (res.data || []).map(item => ({
         ...item,
-        icon: iconMap[item.icon] || item.icon,
+        icon: markRaw(iconMap[item.icon] || item.icon),
       }))
     }
   } catch {}
@@ -170,7 +170,7 @@ onMounted(() => {
 .admin-layout {
   display: flex;
   min-height: 100vh;
-  background: #f0f2f5;
+  background: #f8fafc;
 }
 
 /* 侧边栏 */
@@ -182,6 +182,7 @@ onMounted(() => {
   transition: width 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   flex-shrink: 0;
   overflow: hidden;
+  box-shadow: 4px 0 12px rgba(0,0,0,0.1);
 }
 .sidebar.collapsed { width: 64px; }
 
@@ -280,6 +281,7 @@ onMounted(() => {
   justify-content: space-between;
   padding: 0 24px;
   flex-shrink: 0;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.04);
 }
 .header-left {
   display: flex;

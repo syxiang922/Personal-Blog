@@ -1,4 +1,5 @@
 const db = require('../models');
+const { log } = require('../services/logService');
 
 exports.list = async (req, res) => {
   try {
@@ -33,6 +34,7 @@ exports.create = async (req, res) => {
     const exists = await db.Role.findOne({ where: { name } });
     if (exists) return res.json({ code: 400, msg: '角色标识已存在' });
     const role = await db.Role.create({ name, display_name, description, permissions: permissions || [], status: status ?? 1, sort_order: sort_order || 0 });
+    await log('admin', `创建角色: ${display_name}`, { req });
     res.json({ code: 200, msg: '创建成功', data: role });
   } catch (e) {
     res.json({ code: 500, msg: e.message });
@@ -49,6 +51,7 @@ exports.update = async (req, res) => {
       if (exists) return res.json({ code: 400, msg: '角色标识已存在' });
     }
     await role.update({ name, display_name, description, permissions, status, sort_order });
+    await log('admin', `更新角色: ${display_name || role.display_name}`, { req });
     res.json({ code: 200, msg: '更新成功', data: role });
   } catch (e) {
     res.json({ code: 500, msg: e.message });
@@ -63,6 +66,7 @@ exports.remove = async (req, res) => {
     const userCount = await db.User.count({ where: { role_id: role.id } });
     if (userCount > 0) return res.json({ code: 400, msg: `该角色下有 ${userCount} 个用户，请先转移用户` });
     await role.destroy();
+    await log('admin', `删除角色: ${role.display_name}`, { req });
     res.json({ code: 200, msg: '删除成功' });
   } catch (e) {
     res.json({ code: 500, msg: e.message });

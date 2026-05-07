@@ -1,25 +1,26 @@
 <template>
   <div>
-    <h2 class="page-title">调用日志</h2>
+    <h2 class="page-title">{{ pageTitle }}</h2>
     <div class="admin-card">
       <el-table :data="list" v-loading="loading" stripe>
         <el-table-column prop="id" label="ID" width="70" />
-        <el-table-column label="接口名称" min-width="120">
+        <el-table-column label="接口/详情" min-width="200">
           <template #default="{ row }">
-            {{ row.api?.name || '-' }}
+            <span v-if="row.type === 'api'">{{ row.api?.name || '-' }}</span>
+            <span v-else>{{ row.detail || '-' }}</span>
           </template>
         </el-table-column>
-        <el-table-column label="方法" width="80">
-          <template #default>
-            <el-tag size="small" type="info">GET</el-tag>
+        <el-table-column label="用户" width="120">
+          <template #default="{ row }">
+            {{ row.user?.nickname || '匿名' }}
           </template>
         </el-table-column>
-        <el-table-column label="路径" min-width="160">
+        <el-table-column label="路径" min-width="160" v-if="logType === 'api'">
           <template #default="{ row }">
             <code class="path-code">/api/service/{{ row.api?.slug || 'unknown' }}</code>
           </template>
         </el-table-column>
-        <el-table-column label="状态码" width="90">
+        <el-table-column label="状态码" width="90" v-if="logType === 'api'">
           <template #default="{ row }">
             <el-tag :type="row.response_code < 400 ? 'success' : 'danger'" size="small">
               {{ row.response_code }}
@@ -27,7 +28,7 @@
           </template>
         </el-table-column>
         <el-table-column prop="ip" label="IP" width="140" />
-        <el-table-column label="耗时" width="80">
+        <el-table-column label="耗时" width="80" v-if="logType === 'api'">
           <template #default="{ row }">
             {{ row.response_time }}ms
           </template>
@@ -39,15 +40,18 @@
         </el-table-column>
       </el-table>
       <div class="pagination-wrap">
-        <el-pagination v-model:current-page="page" :page-size="pageSize" :total="total" layout="prev, pager, next" @current-change="loadData" />
+        <el-pagination v-model:current-page="page" :page-size="pageSize" :total="total" layout="prev, pager, next, total" @current-change="loadData" />
       </div>
     </div>
   </div>
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
-import { getLogs } from '../../api'
+import { ref, computed, onMounted, watch } from 'vue'
+import { useRoute } from 'vue-router'
+import { getLogsByType } from '../../api'
+
+const route = useRoute()
 
 const list = ref([])
 const loading = ref(false)
@@ -55,15 +59,29 @@ const page = ref(1)
 const pageSize = 15
 const total = ref(0)
 
+const logType = computed(() => route.params.type || '')
+
+const typeMap = {
+  api: 'API调用',
+  xuanxue: '玄学工具',
+  life: 'AI人生',
+  admin: '管理操作',
+}
+
+const pageTitle = computed(() => {
+  return typeMap[logType.value] + '日志' || '调用日志'
+})
+
 const formatTime = (t) => {
   if (!t) return '-'
   return new Date(t).toLocaleString('zh-CN', { hour12: false })
 }
 
 const loadData = async () => {
+  if (!logType.value) return
   loading.value = true
   try {
-    const res = await getLogs({ page: page.value, pageSize })
+    const res = await getLogsByType(logType.value, { page: page.value, pageSize })
     if (res.code === 200) {
       list.value = res.data.list || []
       total.value = res.data.total || 0
@@ -73,14 +91,17 @@ const loadData = async () => {
   }
 }
 
-onMounted(loadData)
+watch(() => route.params.type, () => {
+  page.value = 1
+  loadData()
+}, { immediate: true })
 </script>
 
 <style scoped>
 .page-title {
-  font-size: 20px;
+  font-size: 22px;
   font-weight: 700;
-  margin-bottom: 20px;
+  margin-bottom: 24px;
   color: var(--text);
 }
 .admin-card {

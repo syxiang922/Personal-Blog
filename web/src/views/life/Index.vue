@@ -25,19 +25,48 @@
 
       <!-- 天赋抽取 -->
       <div v-if="step === 'talents'" class="step-section">
-        <div class="section-icon">🃏</div>
-        <div class="section-title">{{ talentsDrawn ? '你的天赋' : '命运将为你揭示三张天赋牌' }}</div>
+        <div class="section-title">{{ selectedTalent ? '你选择了' : '请选择你的天赋' }}</div>
 
-        <div class="talent-cards">
-          <div v-for="(t, idx) in drawnTalents" :key="idx" :class="['talent-card-flip', { flipped: t.revealed }]" @click="revealTalent(idx)">
-            <div class="tc-front">
-              <div class="talent-back">🃏</div>
-              <div class="talent-back-text">点击翻牌</div>
+        <div v-if="selectedTalent" class="talent-cards-selected">
+          <div :class="['tc-back', 'talent-selected-card', selectedTalent.negative ? 'neg-' + selectedTalent.rarity : selectedTalent.rarity]">
+            <div class="card-top">
+              <div class="talent-rarity-tag">{{ rarityNames[selectedTalent.rarity] }}</div>
             </div>
-            <div :class="['tc-back', t.rarity]">
-              <div class="talent-rarity">{{ rarityNames[t.rarity] }}</div>
-              <div class="talent-name">{{ t.name }}</div>
-              <div class="talent-desc">{{ t.desc }}</div>
+            <div class="card-middle">
+              <div class="talent-name">{{ selectedTalent.name }}</div>
+            </div>
+            <div class="card-bottom">
+              <div class="talent-desc">{{ selectedTalent.desc }}</div>
+            </div>
+          </div>
+        </div>
+
+        <div v-else class="talent-cards">
+          <div v-for="(t, idx) in drawnTalents" :key="idx" :class="['talent-card-wrapper', { selected: selectedIdx === idx }]">
+            <div :class="['talent-card-flip', { flipped: t.revealed }]" @click="handleCardClick(idx)">
+              <div class="tc-front">
+                <div class="card-icon-wrapper">
+                  <div class="card-icon-main">✦</div>
+                  <div class="card-icon-ring"></div>
+                  <div class="card-icon-ring ring-2"></div>
+                </div>
+                <div class="talent-back-text">点击翻牌</div>
+              </div>
+              <div :class="['tc-back', t.negative ? 'neg-' + t.rarity : t.rarity]">                <div class="card-top">
+                  <div class="talent-rarity-tag">{{ talentRarityText(t) }}</div>
+                </div>
+                <div class="card-middle">
+                  <div class="talent-name">{{ t.name }}</div>
+                </div>
+                <div class="card-bottom">
+                  <div class="talent-desc">{{ t.desc }}</div>
+                </div>
+              </div>
+            </div>
+            <div v-if="t.revealed && !t.refreshed" class="card-refresh-btn">
+              <el-button size="small" round @click.stop="refreshCard(idx)" :loading="refreshingIdx === idx">
+                <el-icon><Refresh /></el-icon> 换一张
+              </el-button>
             </div>
           </div>
           <div v-if="drawnTalents.length === 0" class="draw-hint">
@@ -47,13 +76,13 @@
 
         <div class="step-actions">
           <el-button size="large" round @click="step = 'world'">返回</el-button>
-          <template v-if="!talentsDrawn">
+          <template v-if="drawnTalents.length === 0">
             <el-button type="primary" size="large" round @click="doDrawTalents" :loading="drawing" :disabled="!form.world" class="btn-main">揭示命运</el-button>
           </template>
+          <template v-else-if="!selectedTalent">
+            <el-button type="primary" size="large" round @click="handleRevealFate" :disabled="selectedIdx === -1" class="btn-main">揭示命运</el-button>
+          </template>
           <template v-else>
-            <el-button size="large" round @click="doResetTalents" :loading="resetting" :disabled="dailyRemaining <= 0">
-              重置天赋（剩余{{ dailyRemaining }}次）
-            </el-button>
             <el-button type="primary" size="large" round @click="goToAttrs" class="btn-main">开始分配属性</el-button>
           </template>
         </div>
@@ -66,8 +95,8 @@
 
         <div class="talent-bar">
           <span class="talent-bar-label">天赋：</span>
-          <el-tag v-for="t in drawnTalents" :key="t.name" :type="t.rarity === 'epic' ? 'danger' : t.rarity === 'rare' ? 'warning' : 'info'" size="small">
-            {{ t.name }}
+          <el-tag v-if="selectedTalent" :type="selectedTalent.rarity === 'epic' ? 'danger' : selectedTalent.rarity === 'rare' ? 'warning' : 'info'" size="small">
+            {{ selectedTalent.name }}
           </el-tag>
         </div>
 
@@ -143,24 +172,18 @@
         </div>
 
         <div class="game-feed-area">
-          <div v-if="background && !gameStarted" class="panel intro-panel" @click="!choosing && startGame()">
+          <div v-if="background" class="panel intro-panel" @click="!gameStarted && !choosing && startGame()">
               <div class="panel-title">你的出生</div>
               <div class="background-text">{{ background }}</div>
-              <div v-if="choosing" class="loading-box">
+              <div v-if="!gameStarted && choosing" class="loading-box">
                 <el-icon class="loading-icon" :size="20"><Loading /></el-icon>
                 <span>AI正在生成你的命运...</span>
               </div>
-              <div v-else class="click-hint">点击任意处开始人生</div>
+              <div v-if="!gameStarted && !choosing" class="click-hint">点击任意处开始人生</div>
             </div>
 
             <div v-if="gameStarted" class="panel feed-panel" @click="onFeedClick">
               <div class="feed-list" ref="feedRef">
-                <div v-if="background" class="feed-item">
-                  <div class="feed-entry birth-entry">
-                    <div class="feed-age">出生</div>
-                    <div class="feed-text">{{ background }}</div>
-                  </div>
-                </div>
               <div v-for="(item, idx) in feedItems" :key="idx" class="feed-item">
                 <div v-if="item.type === 'log'" class="feed-entry">
                   <div class="feed-age">{{ item.age }}岁</div>
@@ -182,24 +205,102 @@
                     </div>
                   </div>
                 </div>
+                <div v-if="item.type === 'choice'" class="feed-choice">
+                  <div class="feed-age">{{ item.age }}岁</div>
+                  <div class="choice-bubble">「{{ item.text }}」</div>
+                </div>
               </div>
 
               <div v-if="pendingItems.length > 0 && !choosing" class="feed-continue">
                 点击继续...
               </div>
 
-              <div v-if="choosing" class="loading-box">
+              <div v-if="choosing && !streamShowing" class="loading-box">
                 <el-icon class="loading-icon" :size="20"><Loading /></el-icon>
                 <span>命运正在抉择中...</span>
+              </div>
+              <div v-if="choosing && streamShowing" class="stream-box">
+                <div class="stream-text">{{ streamText }}</div>
+                <span class="stream-cursor">▊</span>
               </div>
             </div>
           </div>
 
           <div v-if="aiLoading && !gameStarted" class="panel">
-            <div class="loading-box">
+            <div v-if="streamShowing" class="stream-box">
+              <div class="stream-text">{{ streamText }}</div>
+              <span class="stream-cursor">▊</span>
+            </div>
+            <div v-else class="loading-box">
               <el-icon class="loading-icon" :size="20"><Loading /></el-icon>
               <span>AI正在生成你的命运...</span>
             </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 游戏中抽卡弹窗 -->
+      <div v-if="step === 'playing' && midDrawVisible" class="mid-draw-overlay">
+        <div class="mid-draw-panel">
+          <div class="mid-draw-title">{{ midDrawAge }}岁 · 命运馈赠</div>
+          <div class="mid-draw-sub">{{ midDrawSelected ? '你获得了新天赋' : '选择一张天赋牌' }}</div>
+
+          <div v-if="midDrawSelected" class="mid-draw-selected">
+            <div class="talent-card-wrapper selected" style="pointer-events:none">
+              <div class="talent-card-flip flipped">
+                <div class="tc-front">
+                  <div class="card-icon-wrapper">
+                    <div class="card-icon-main">✦</div>
+                  </div>
+                </div>
+                <div :class="['tc-back', midDrawSelected.negative ? 'neg-' + midDrawSelected.rarity : midDrawSelected.rarity]">
+                  <div class="card-top">
+                    <div class="talent-rarity-tag">{{ talentRarityText(midDrawSelected) }}</div>
+                  </div>
+                  <div class="card-middle">
+                    <div class="talent-name">{{ midDrawSelected.name }}</div>
+                  </div>
+                  <div class="card-bottom">
+                    <div class="talent-desc">{{ midDrawSelected.desc }}</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div v-else class="talent-cards mid-draw-cards">
+            <div v-for="(t, idx) in midDrawCards" :key="idx" :class="['talent-card-wrapper', { selected: midDrawSelectedIdx === idx }]">
+              <div :class="['talent-card-flip', { flipped: t.revealed }]" @click="t.revealed ? (midDrawSelectedIdx = midDrawSelectedIdx === idx ? -1 : idx) : (t.revealed = true)">
+                <div class="tc-front">
+                  <div class="card-icon-wrapper">
+                    <div class="card-icon-main">✦</div>
+                    <div class="card-icon-ring"></div>
+                    <div class="card-icon-ring ring-2"></div>
+                  </div>
+                  <div class="talent-back-text">点击翻牌</div>
+                </div>
+                <div :class="['tc-back', t.negative ? 'neg-' + t.rarity : t.rarity]">                  <div class="card-top">
+                    <div class="talent-rarity-tag">{{ talentRarityText(t) }}</div>
+                  </div>
+                  <div class="card-middle">
+                    <div class="talent-name">{{ t.name }}</div>
+                  </div>
+                  <div class="card-bottom">
+                    <div class="talent-desc">{{ t.desc }}</div>
+                  </div>
+                </div>
+              </div>
+              <div v-if="t.revealed && !t.refreshed && midDrawSelectedIdx !== idx" class="card-refresh-btn">
+                <el-button size="small" round @click.stop="doMidRefresh(idx)" :loading="midRefreshing === idx">
+                  <el-icon><Refresh /></el-icon> 换一张
+                </el-button>
+              </div>
+            </div>
+          </div>
+
+          <div class="step-actions" style="margin-top:20px">
+            <el-button v-if="midDrawSelected" type="primary" size="large" round @click="midDrawVisible = false">继续人生</el-button>
+            <el-button v-if="!midDrawSelected && midDrawSelectedIdx >= 0" type="primary" size="large" round @click="doMidSelect(midDrawSelectedIdx)">确认选择</el-button>
           </div>
         </div>
       </div>
@@ -260,10 +361,10 @@
 <script setup>
 import { ref, computed, reactive, nextTick, watch } from 'vue'
 import { ElMessage } from 'element-plus'
-import { Loading, Minus, Plus } from '@element-plus/icons-vue'
+import { Loading, Minus, Plus, Refresh } from '@element-plus/icons-vue'
 import {
-  lifeDrawTalents, lifeResetTalents, lifeCreateGame, lifeInitStory,
-  lifeChoose, lifeFinish, lifeRestart,
+  lifeDrawTalents, lifeRefreshTalent, lifeMidGameDraw, lifeMidGameSelect,
+  lifeCreateGame, lifeChoose, lifeFinish, lifeRestart,
 } from '../../api'
 
 const tianGan = ['甲','乙','丙','丁','戊','己','庚','辛','壬','癸']
@@ -285,6 +386,9 @@ const worlds = [
 const WORLD_NAMES = { modern: '现代都市', xianxia: '凡人修仙', bazi: '八字世界' }
 const worldIcons = { modern: '🏙️', xianxia: '⚔️', bazi: '☯️' }
 const rarityNames = { common: '普通', rare: '稀有', epic: '史诗' }
+function talentRarityText(t) {
+  return rarityNames[t.rarity] || '普通'
+}
 const rarityEmoji = { common: '⚪', rare: '🟡', epic: '🟣' }
 
 const modernAttrConfig = {
@@ -347,12 +451,14 @@ const form = reactive({
   bazi: { yearGan: '', yearZhi: '', monthGan: '', monthZhi: '', dayGan: '', dayZhi: '', hourGan: '', hourZhi: '' },
 })
 const drawnTalents = ref([])
-const talentsDrawn = ref(false)
+const selectedTalent = ref(null)
+const selectedIdx = ref(-1)
+const drawRarity = ref('')
+const drawNegative = ref(false)
 const drawing = ref(false)
 const creating = ref(false)
 const restarting = ref(false)
-const dailyRemaining = ref(3)
-const resetting = ref(false)
+const refreshingIdx = ref(-1)
 
 const gameData = ref({ attrs: {}, talents: [], timeline: [], world: '' })
 const background = ref('')
@@ -367,11 +473,24 @@ const timelineRef = ref(null)
 const feedRef = ref(null)
 const feedItems = ref([])
 const pendingItems = ref([])
+const midDrawVisible = ref(false)
+const midDrawAge = ref(0)
+const midDrawCards = ref([])
+const midDrawRarity = ref('')
+const midDrawNegative = ref(false)
+const midDrawSelected = ref(null)
+const midDrawSelectedIdx = ref(-1)
+const midRefreshing = ref(-1)
+const streamText = ref('')
+const streamShowing = ref(false)
 
 function goToTalents() {
   step.value = 'talents'
   drawnTalents.value = []
-  talentsDrawn.value = false
+  selectedTalent.value = null
+  selectedIdx.value = -1
+  drawRarity.value = ''
+  drawNegative.value = false
 }
 
 function goToAttrs() {
@@ -393,53 +512,57 @@ function adjAttr(key, delta) {
 async function doDrawTalents() {
   drawing.value = true
   try {
-    const sessionId = getSessionId()
-    const res = await lifeDrawTalents({ world: form.world, sessionId })
+    const res = await lifeDrawTalents({ world: form.world })
     if (res.code === 200) {
-      drawnTalents.value = res.data.talents.map(t => ({ ...t, revealed: false }))
-      dailyRemaining.value = res.data.resetsRemaining ?? 3
-      talentsDrawn.value = false
+      drawRarity.value = res.data.rarity
+      drawNegative.value = !!res.data.negative
+      drawnTalents.value = res.data.cards.map(t => ({ ...t, revealed: false, refreshed: false }))
+      selectedTalent.value = null
     } else {
       ElMessage.warning(res.msg || '抽取失败')
     }
-  } catch {
+  } catch (e) {
     ElMessage.error('抽取失败')
   }
   drawing.value = false
 }
 
-async function doResetTalents() {
-  resetting.value = true
+async function refreshCard(idx) {
+  refreshingIdx.value = idx
   try {
-    const sessionId = getSessionId()
-    const res = await lifeResetTalents({ world: form.world, sessionId })
+    const excludeNames = drawnTalents.value.map(t => t.name)
+    const res = await lifeRefreshTalent({ world: form.world, rarity: drawRarity.value, excludeNames, isNegative: drawNegative.value })
     if (res.code === 200) {
-      drawnTalents.value = res.data.talents.map(t => ({ ...t, revealed: false }))
-      dailyRemaining.value = res.data.resetsRemaining ?? 0
-      talentsDrawn.value = false
+      drawnTalents.value[idx] = { ...res.data.card, revealed: true, refreshed: true }
     } else {
-      ElMessage.warning(res.msg || '重置失败')
+      ElMessage.warning(res.msg || '刷新失败')
     }
-  } catch {
-    ElMessage.error('重置失败')
+  } catch (e) {
+    ElMessage.error('刷新失败')
   }
-  resetting.value = false
+  refreshingIdx.value = -1
 }
 
 function revealTalent(idx) {
   drawnTalents.value[idx].revealed = true
-  if (drawnTalents.value.every(t => t.revealed)) {
-    talentsDrawn.value = true
+}
+
+function handleCardClick(idx) {
+  if (!drawnTalents.value[idx].revealed) {
+    revealTalent(idx)
+  } else {
+    selectedIdx.value = idx
   }
 }
 
-function getSessionId() {
-  let id = localStorage.getItem('life_session_id')
-  if (!id) {
-    id = Math.random().toString(36).substring(2, 15)
-    localStorage.setItem('life_session_id', id)
+function handleRevealFate() {
+  if (selectedIdx.value >= 0) {
+    selectTalent(selectedIdx.value)
   }
-  return id
+}
+
+function selectTalent(idx) {
+  selectedTalent.value = { ...drawnTalents.value[idx] }
 }
 
 async function createAndEnter() {
@@ -448,7 +571,7 @@ async function createAndEnter() {
     const data = {
       world: form.world,
       gender: form.gender,
-      talents: drawnTalents.value.map(t => ({ name: t.name, rarity: t.rarity, desc: t.desc })),
+      talents: selectedTalent.value ? [{ name: selectedTalent.value.name, rarity: selectedTalent.value.rarity, desc: selectedTalent.value.desc }] : [],
     }
     if (form.world === 'bazi') {
       data.bazi = { ...form.bazi }
@@ -466,17 +589,77 @@ async function createAndEnter() {
     gameStarted.value = false
 
     aiLoading.value = true
-    const initRes = await lifeInitStory({ gameId: res.data.gameId })
-    aiLoading.value = false
-    if (initRes.code === 200) {
-      background.value = initRes.data.background
-      gameData.value.timeline = [{ age: 0, event: `出生：${initRes.data.background?.substring(0, 80)}...` }]
-      currentEvent.value = null
-    } else {
-      ElMessage.error(initRes.msg || '初始化失败')
+    background.value = ''
+    streamText.value = ''
+    streamShowing.value = false
+
+    const token = localStorage.getItem('token') || ''
+    const resp = await fetch('/api/life/init-story?stream=1', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+      body: JSON.stringify({ gameId: res.data.gameId }),
+    })
+
+    if (!resp.ok) {
+      const err = await resp.json().catch(() => ({}))
+      ElMessage.error(err.msg || '初始化失败')
+      aiLoading.value = false
+      creating.value = false
+      return
     }
-  } catch {
+
+    const contentType = resp.headers.get('content-type') || ''
+    let initData = null
+
+    if (contentType.includes('text/event-stream')) {
+      const reader = resp.body.getReader()
+      const decoder = new TextDecoder()
+      let buffer = ''
+
+      while (true) {
+        const { done, value } = await reader.read()
+        if (done) break
+        buffer += decoder.decode(value, { stream: true })
+
+        const parts = buffer.split('\n\n')
+        buffer = parts.pop() || ''
+
+        for (const part of parts) {
+          const lines = part.split('\n')
+          let event = '', dataStr = ''
+          for (const line of lines) {
+            if (line.startsWith('event:')) event = line.slice(6).trim()
+            else if (line.startsWith('data:')) dataStr = line.slice(5).trim()
+          }
+          if (event === 'chunk' && dataStr) {
+            try {
+              const parsed = JSON.parse(dataStr)
+              streamText.value += parsed.text || ''
+              streamShowing.value = true
+            } catch (e) {}
+          } else if (event === 'result' && dataStr) {
+            try { initData = JSON.parse(dataStr) } catch (e) {}
+          } else if (event === 'error' && dataStr) {
+            try { ElMessage.error(JSON.parse(dataStr).msg || 'AI生成失败') } catch (e) {}
+          }
+        }
+      }
+    } else {
+      const json = await resp.json()
+      initData = json.code === 200 ? json.data : null
+    }
+
+    streamShowing.value = false
+    aiLoading.value = false
+
+    if (initData) {
+      background.value = initData.background
+      gameData.value.timeline = [{ age: 0, event: `出生：${initData.background?.substring(0, 80)}...` }]
+      currentEvent.value = null
+    }
+  } catch (e) {
     ElMessage.error('创建失败')
+    aiLoading.value = false
   }
   creating.value = false
 }
@@ -500,7 +683,7 @@ async function startGame() {
         try {
           const finRes = await lifeFinish({ gameId: gameData.value.gameId })
           if (finRes.code === 200) ending.value = finRes.data
-        } catch {}
+        } catch (e) {}
         endingLoading.value = false
       } else {
         buildPendingItems(res.data, prevLen)
@@ -509,43 +692,151 @@ async function startGame() {
     } else {
       ElMessage.error(res.msg || '启动失败')
     }
-  } catch {
+  } catch (e) {
     ElMessage.error('启动失败')
   }
   choosing.value = false
 }
 
+async function triggerMidDraw(age) {
+  try {
+    const res = await lifeMidGameDraw({ gameId: gameData.value.gameId, age })
+    if (res.code === 200) {
+      midDrawAge.value = age
+      midDrawRarity.value = res.data.rarity
+      midDrawNegative.value = !!res.data.negative
+      midDrawCards.value = res.data.cards.map(t => ({ ...t, revealed: false, refreshed: false }))
+      midDrawSelected.value = null
+      midDrawSelectedIdx.value = -1
+      midDrawVisible.value = true
+    }
+  } catch (e) {}
+}
+
+async function doMidRefresh(idx) {
+  midRefreshing.value = idx
+  try {
+    const excludeNames = midDrawCards.value.map(t => t.name)
+    const res = await lifeRefreshTalent({ world: gameData.value.world, rarity: midDrawRarity.value, excludeNames, isNegative: midDrawNegative.value })
+    if (res.code === 200) {
+      midDrawCards.value[idx] = { ...res.data.card, revealed: true, refreshed: true }
+    } else {
+      ElMessage.warning(res.msg || '刷新失败')
+    }
+  } catch (e) {
+    ElMessage.error('刷新失败')
+  }
+  midRefreshing.value = -1
+}
+
+async function doMidSelect(idx) {
+  const talent = midDrawCards.value[idx]
+  try {
+    const res = await lifeMidGameSelect({ gameId: gameData.value.gameId, age: midDrawAge.value, talent: { name: talent.name, rarity: talent.rarity, desc: talent.desc } })
+    if (res.code === 200) {
+      midDrawSelected.value = talent
+      gameData.value.talents = res.data.talents
+    } else {
+      ElMessage.warning(res.msg || '选择失败')
+    }
+  } catch (e) {
+    ElMessage.error('选择失败')
+  }
+}
+
 async function doChoose(choiceId) {
+  const lastEventItem = [...feedItems.value].reverse().find(i => i.type === 'event')
+  const choiceText = lastEventItem?.event?.choices?.find(c => c.id === choiceId)?.text || choiceId
+  feedItems.value.push({ type: 'choice', text: choiceText, age: lastEventItem?.event?.age || gameData.value.age })
+  scrollFeed()
+
   choosing.value = true
+  streamText.value = ''
+  streamShowing.value = false
   try {
     const prevLen = gameData.value.timeline.length
-    const res = await lifeChoose({ gameId: gameData.value.gameId, choiceId })
-    if (res.code !== 200) {
-      ElMessage.error(res.msg || '选择失败')
+    const token = localStorage.getItem('token') || ''
+    const resp = await fetch('/api/life/choose?stream=1', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+      body: JSON.stringify({ gameId: gameData.value.gameId, choiceId }),
+    })
+
+    if (!resp.ok) {
+      const err = await resp.json().catch(() => ({}))
+      ElMessage.error(err.msg || '选择失败')
       choosing.value = false
       return
     }
-    lastResult.value = res.data
-    gameData.value.attrs = res.data.attrs
-    gameData.value.age = res.data.age
-    gameData.value.timeline = res.data.timeline || gameData.value.timeline
 
-    if (res.data.isFinished) {
+    const contentType = resp.headers.get('content-type') || ''
+    let resData = null
+
+    if (contentType.includes('text/event-stream')) {
+      const reader = resp.body.getReader()
+      const decoder = new TextDecoder()
+      let buffer = ''
+
+      while (true) {
+        const { done, value } = await reader.read()
+        if (done) break
+        buffer += decoder.decode(value, { stream: true })
+
+        const parts = buffer.split('\n\n')
+        buffer = parts.pop() || ''
+
+        for (const part of parts) {
+          const lines = part.split('\n')
+          let event = '', data = ''
+          for (const line of lines) {
+            if (line.startsWith('event:')) event = line.slice(6).trim()
+            else if (line.startsWith('data:')) data = line.slice(5).trim()
+          }
+          if (event === 'chunk' && data) {
+            try {
+              const parsed = JSON.parse(data)
+              streamText.value += parsed.text || ''
+              streamShowing.value = true
+            } catch (e) {}
+          } else if (event === 'result' && data) {
+            try { resData = JSON.parse(data) } catch (e) {}
+          } else if (event === 'error' && data) {
+            try { ElMessage.error(JSON.parse(data).msg || 'AI生成失败') } catch (e) {}
+          }
+        }
+      }
+    } else {
+      resData = await resp.json()
+    }
+
+    streamShowing.value = false
+    if (!resData) { choosing.value = false; return }
+
+    lastResult.value = resData
+    gameData.value.attrs = resData.attrs
+    gameData.value.age = resData.age
+    gameData.value.timeline = resData.timeline || gameData.value.timeline
+
+    if (resData.isFinished) {
       gameData.value.isFinished = true
       currentEvent.value = null
       step.value = 'ending'
-      ending.value = { finalAttrs: res.data.attrs, timeline: gameData.value.timeline, ending: {} }
+      ending.value = { finalAttrs: resData.attrs, timeline: gameData.value.timeline, ending: {} }
       endingLoading.value = true
       try {
         const finRes = await lifeFinish({ gameId: gameData.value.gameId })
         if (finRes.code === 200) ending.value = finRes.data
-      } catch {}
+      } catch (e) {}
       endingLoading.value = false
+    } else if (resData.shouldDrawTalent) {
+      buildPendingItems(resData, prevLen)
+      revealNext()
+      await triggerMidDraw(resData.shouldDrawTalent)
     } else {
-      buildPendingItems(res.data, prevLen)
+      buildPendingItems(resData, prevLen)
       revealNext()
     }
-  } catch {
+  } catch (e) {
     ElMessage.error('请求失败')
   }
   choosing.value = false
@@ -561,7 +852,7 @@ async function doRestart() {
     } else {
       ElMessage.error(res.msg)
     }
-  } catch {
+  } catch (e) {
     ElMessage.error('重启失败')
   }
   restarting.value = false
@@ -578,7 +869,9 @@ function resetForm() {
   form.attrs = { health: 0, wealth: 0, intelligence: 0, family: 0, appearance: 0 }
   form.bazi = { yearGan: '', yearZhi: '', monthGan: '', monthZhi: '', dayGan: '', dayZhi: '', hourGan: '', hourZhi: '' }
   drawnTalents.value = []
-  talentsDrawn.value = false
+  selectedTalent.value = null
+  selectedIdx.value = -1
+  drawRarity.value = ''
   gameData.value = { attrs: {}, talents: [], timeline: [], world: '' }
   background.value = ''
   currentEvent.value = null
@@ -649,85 +942,282 @@ function getAttrColor(val) {
 
 <style scoped>
 .life-page {
-  min-height: 100%;
-  background: linear-gradient(160deg, #f8fafc 0%, #eef2ff 40%, #e0e7ff 100%);
+  min-height: 100vh;
+  height: 100%;
+  background: linear-gradient(135deg, #f8fafc 0%, #eef2ff 50%, #e0e7ff 100%);
   padding: 0;
   width: 100%;
-  margin: -32px 0;
+  position: relative;
+}
+.life-page::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: url("data:image/svg+xml,%3Csvg width='60' height='60' viewBox='0 0 60 60' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none' fill-rule='evenodd'%3E%3Cg fill='%236366f1' fill-opacity='0.03'%3E%3Cpath d='M36 34v-4h-2v4h-4v2h4v4h2v-4h4v-2h-4zm0-30V0h-2v4h-4v2h4v4h2V6h4V4h-4zM6 34v-4H4v4H0v2h4v4h2v-4h4v-2H6zM6 4V0H4v4H0v2h4v4h2V6h4V4H6z'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E");
+  pointer-events: none;
 }
 .life-container {
   max-width: 960px;
   margin: 0 auto;
   padding: 36px 32px;
-  min-height: auto;
   display: flex;
   align-items: flex-start;
   justify-content: center;
+  position: relative;
+  z-index: 1;
 }
 
 .step-section {
   width: 100%;
   text-align: center;
-  padding-top: 16px;
+  padding-top: 0;
 }
-.section-icon { font-size: 52px; margin-bottom: 16px; }
-.section-title { font-size: 32px; font-weight: 700; color: #1e293b; margin-bottom: 10px; }
-.section-desc { font-size: 17px; color: #64748b; margin-bottom: 36px; }
+.section-icon { font-size: 64px; margin-bottom: 20px; }
+.section-title { font-size: 36px; font-weight: 800; color: #1e293b; margin-bottom: 24px; }
+.section-desc { font-size: 18px; color: #64748b; margin-bottom: 40px; }
 
 .world-cards { display: flex; gap: 24px; justify-content: center; margin-bottom: 40px; flex-wrap: wrap; }
 .world-card {
-  width: 200px; padding: 36px 20px; border-radius: 18px;
+  width: 220px; padding: 40px 24px; border-radius: 20px;
   background: #fff; border: 2px solid #e2e8f0;
-  cursor: pointer; transition: all 0.3s;
+  cursor: pointer; transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
   box-shadow: 0 1px 3px rgba(0,0,0,0.04);
 }
-.world-card:hover { border-color: #a5b4fc; transform: translateY(-4px); box-shadow: 0 8px 24px rgba(99,102,241,0.1); }
-.world-card.selected { border-color: #6366f1; background: #f5f3ff; box-shadow: 0 8px 24px rgba(99,102,241,0.15); }
-.world-icon { font-size: 48px; margin-bottom: 14px; }
-.world-name { font-size: 20px; font-weight: 600; color: #1e293b; margin-bottom: 8px; }
+.world-card:hover { 
+  border-color: #a5b4fc; 
+  transform: translateY(-8px) scale(1.02); 
+  box-shadow: 0 20px 40px rgba(99,102,241,0.15);
+}
+.world-card.selected { 
+  border-color: #6366f1; 
+  background: #f5f3ff; 
+  box-shadow: 0 20px 40px rgba(99,102,241,0.2);
+  transform: translateY(-4px);
+}
+.world-icon { font-size: 56px; margin-bottom: 16px; }
+.world-name { font-size: 22px; font-weight: 700; color: #1e293b; margin-bottom: 10px; }
 .world-desc { font-size: 15px; color: #64748b; }
 
-.step-actions { display: flex; gap: 14px; justify-content: center; margin-top: 32px; flex-wrap: wrap; }
+.step-actions { display: flex; gap: 14px; justify-content: center; margin-top: 48px; flex-wrap: wrap; }
 .btn-main {
-  min-width: 180px;
+  min-width: 200px;
   background: linear-gradient(135deg, #6366f1, #4f46e5) !important;
   border: none !important;
-  font-weight: 600;
-  font-size: 17px;
-  padding: 12px 32px;
+  font-weight: 700;
+  font-size: 18px;
+  padding: 14px 36px;
+  box-shadow: 0 8px 24px rgba(99,102,241,0.3);
+  transition: all 0.3s;
 }
-.btn-main:hover { opacity: 0.9; }
+.btn-main:hover { 
+  transform: translateY(-2px); 
+  box-shadow: 0 12px 32px rgba(99,102,241,0.4);
+}
+.btn-main:disabled {
+  opacity: 0.5;
+  transform: none;
+  box-shadow: none;
+}
 
-.footer-links { margin-top: 56px; }
-.footer-links a { color: #94a3b8; font-size: 15px; text-decoration: none; transition: color 0.2s; }
+.footer-links { margin-top: 60px; }
+.footer-links a { color: #94a3b8; font-size: 14px; text-decoration: none; transition: color 0.3s; }
 .footer-links a:hover { color: #6366f1; }
-.footer-links .divider { color: #cbd5e1; margin: 0 10px; }
+.footer-links .divider { color: #cbd5e1; margin: 0 12px; }
 
-.talent-cards { display: flex; gap: 20px; justify-content: center; margin: 28px 0; flex-wrap: wrap; }
+.talent-cards { 
+  display: flex; gap: 24px; justify-content: center; margin: 32px 0; flex-wrap: wrap;
+  min-height: 320px;
+  padding-top: 20px;
+}
+
+.talent-card-wrapper {
+  display: flex; flex-direction: column; align-items: center; gap: 12px;
+  transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+  position: relative;
+}
+.talent-card-wrapper.selected {
+  transform: translateY(-12px) scale(1.02);
+}
+.talent-card-wrapper.selected .talent-card-flip {
+  box-shadow: 
+    0 0 0 2px #fff,
+    0 0 0 4px #6366f1,
+    0 0 20px rgba(99,102,241,0.4),
+    0 20px 60px rgba(99,102,241,0.2);
+}
+.talent-card-wrapper.selected::after {
+  content: '✓';
+  position: absolute;
+  top: -8px;
+  right: -8px;
+  width: 28px;
+  height: 28px;
+  background: linear-gradient(135deg, #6366f1, #4f46e5);
+  color: #fff;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+  font-weight: 700;
+  box-shadow: 0 4px 12px rgba(99,102,241,0.4);
+  z-index: 10;
+  animation: checkPop 0.3s ease;
+}
+@keyframes checkPop {
+  0% { transform: scale(0); }
+  50% { transform: scale(1.2); }
+  100% { transform: scale(1); }
+}
+.card-refresh-btn {
+  margin-top: 4px;
+}
+.card-refresh-btn .el-button {
+  background: linear-gradient(135deg, #f5f3ff, #eef2ff);
+  border-color: #c4b5fd;
+  color: #6366f1;
+  font-weight: 600;
+}
+.card-refresh-btn .el-button:hover {
+  background: linear-gradient(135deg, #ede9fe, #ddd6fe);
+  border-color: #a78bfa;
+}
 
 .talent-card-flip {
-  width: 180px; height: 250px; perspective: 800px; cursor: pointer;
+  width: 200px; height: 280px; perspective: 1000px; cursor: pointer;
+  position: relative;
+  border-radius: 20px;
+  transform-style: preserve-3d;
+  transition: box-shadow 0.4s cubic-bezier(0.4, 0, 0.2, 1), transform 0.4s cubic-bezier(0.4, 0, 0.2, 1);
 }
 .talent-card-flip .tc-front,
 .talent-card-flip .tc-back {
-  width: 100%; height: 100%; border-radius: 16px;
-  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  width: 100%; height: 100%; border-radius: 20px;
+  display: flex; flex-direction: column;
   backface-visibility: hidden;
   position: absolute; top: 0; left: 0;
-  transition: transform 0.6s cubic-bezier(0.4, 0, 0.2, 1);
+  transition: transform 0.8s cubic-bezier(0.4, 0, 0.2, 1);
+  box-sizing: border-box;
+  overflow: hidden;
+  transform-style: flat;
+}
+.talent-card-flip .tc-back .card-top {
+  height: 25%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding-top: 10px;
+}
+.talent-card-flip .tc-back .card-middle {
+  height: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.talent-card-flip .tc-back .card-bottom {
+  height: 25%;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 0 12px 16px;
 }
 .talent-card-flip .tc-front {
-  background: linear-gradient(135deg, #6366f1, #4f46e5);
-  box-shadow: 0 4px 16px rgba(99,102,241,0.3);
+  background: linear-gradient(135deg, #1e1b4b 0%, #312e81 50%, #1e1b4b 100%);
+  box-shadow: 0 8px 32px rgba(99,102,241,0.3);
   transform: rotateY(0deg);
+  overflow: hidden;
+}
+.talent-card-flip .tc-front::before {
+  content: '';
+  position: absolute;
+  top: -50%;
+  left: -50%;
+  width: 200%;
+  height: 200%;
+  background: radial-gradient(circle, rgba(99,102,241,0.2) 0%, transparent 60%);
+  animation: front-glow 3s ease-in-out infinite;
+  pointer-events: none;
+}
+.talent-card-flip .tc-front::after {
+  content: '';
+  position: absolute;
+  inset: 8px;
+  border: 2px solid rgba(255,255,255,0.15);
+  border-radius: 14px;
+  pointer-events: none;
+}
+.talent-card-flip:not(.flipped) .tc-front:hover {
+  box-shadow: 0 16px 48px rgba(99,102,241,0.5);
+  transform: rotateY(0deg) translateY(-6px) scale(1.02);
+}
+@keyframes front-glow {
+  0%, 100% { transform: translate(0, 0); opacity: 0.5; }
+  50% { transform: translate(5%, 5%); opacity: 1; }
+}
+.card-icon-wrapper {
+  position: relative;
+  width: 100px;
+  height: 100px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1;
+}
+.card-icon-main {
+  font-size: 48px;
+  color: #fff;
+  text-shadow: 0 0 20px rgba(168,85,247,0.8), 0 0 40px rgba(99,102,241,0.4);
+  animation: icon-pulse 2s ease-in-out infinite;
   z-index: 2;
 }
-.talent-card-flip .tc-front:hover {
-  box-shadow: 0 8px 24px rgba(99,102,241,0.4);
+.card-icon-ring {
+  position: absolute;
+  width: 80px;
+  height: 80px;
+  border: 2px solid rgba(255,255,255,0.2);
+  border-radius: 50%;
+  animation: ring-rotate 8s linear infinite;
+}
+.card-icon-ring::before {
+  content: '';
+  position: absolute;
+  top: -4px;
+  left: 50%;
+  width: 8px;
+  height: 8px;
+  background: #fff;
+  border-radius: 50%;
+  box-shadow: 0 0 10px rgba(255,255,255,0.8);
+}
+.card-icon-ring.ring-2 {
+  width: 100px;
+  height: 100px;
+  border-color: rgba(255,255,255,0.1);
+  animation: ring-rotate 12s linear infinite reverse;
+}
+@keyframes icon-pulse {
+  0%, 100% { transform: scale(1); opacity: 0.9; }
+  50% { transform: scale(1.1); opacity: 1; }
+}
+@keyframes ring-rotate {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+.talent-card-flip .tc-front .talent-back-text {
+  color: rgba(255,255,255,0.9);
+  font-size: 14px;
+  margin-top: 24px;
+  letter-spacing: 4px;
+  font-weight: 600;
+  text-shadow: 0 2px 4px rgba(0,0,0,0.3);
+  z-index: 1;
 }
 .talent-card-flip .tc-back {
   transform: rotateY(180deg);
-  box-shadow: 0 2px 12px rgba(0,0,0,0.08);
+  box-shadow: 0 4px 16px rgba(0,0,0,0.08);
 }
 .talent-card-flip.flipped .tc-front {
   transform: rotateY(-180deg);
@@ -735,15 +1225,192 @@ function getAttrColor(val) {
 .talent-card-flip.flipped .tc-back {
   transform: rotateY(0deg);
 }
-.tc-back.common { background: linear-gradient(135deg, #f1f5f9, #e2e8f0); }
-.tc-back.rare { background: linear-gradient(135deg, #dbeafe, #bfdbfe); }
-.tc-back.epic { background: linear-gradient(135deg, #fef3c7, #fde68a); }
-.talent-back { font-size: 52px; }
-.talent-back-text { color: #e0e7ff; font-size: 16px; margin-top: 10px; }
-.talent-rarity { font-size: 14px; color: #64748b; margin-bottom: 8px; }
-.talent-name { font-size: 20px; font-weight: 700; color: #1e293b; margin-bottom: 10px; }
-.talent-desc { font-size: 15px; color: #64748b; padding: 0 12px; line-height: 1.6; }
-.draw-hint { color: #94a3b8; font-size: 17px; padding: 40px; }
+.talent-card-wrapper:not(.selected):hover .talent-card-flip.flipped .tc-back {
+  transform: rotateY(0deg) translateY(-8px) scale(1.02);
+  box-shadow: 0 16px 48px rgba(0,0,0,0.15);
+}
+.talent-card-wrapper.selected:hover {
+  transform: translateY(-16px) scale(1.04);
+}
+.talent-card-wrapper.selected:hover .talent-card-flip {
+  box-shadow: 
+    0 0 0 2px #fff,
+    0 0 0 4px #6366f1,
+    0 0 30px rgba(99,102,241,0.6),
+    0 24px 64px rgba(99,102,241,0.3);
+}
+.talent-card-wrapper.selected:hover::after {
+  transform: scale(1.2);
+}
+.tc-back.common { 
+  background: linear-gradient(135deg, #9ca3af, #6b7280); 
+  border: 2px solid #9ca3af;
+}
+.tc-back.rare { 
+  background: linear-gradient(135deg, #fcd34d, #f59e0b, #b45309, #f59e0b); 
+  border: 2px solid #fbbf24;
+  box-shadow: 0 0 24px rgba(251,191,36,0.5);
+  position: relative;
+  overflow: hidden;
+}
+.tc-back.rare::before {
+  content: '';
+  position: absolute;
+  top: -50%;
+  left: -50%;
+  width: 200%;
+  height: 200%;
+  background: radial-gradient(circle, rgba(255,255,255,0.4) 0%, transparent 60%);
+  animation: rare-glow 2s ease-in-out infinite;
+  pointer-events: none;
+}
+@keyframes rare-glow {
+  0%, 100% { transform: translate(0, 0); opacity: 0.5; }
+  50% { transform: translate(10%, 10%); opacity: 1; }
+}
+.tc-back.epic { 
+  background: linear-gradient(160deg, #8b5cf6 0%, #ec4899 40%, #ffffff 100%); 
+  border: 2px solid #d8b4fe;
+  box-shadow: 0 0 30px rgba(168,85,247,0.5);
+  position: relative;
+  overflow: hidden;
+}
+.tc-back.epic::before {
+  content: '';
+  position: absolute;
+  top: -50%;
+  left: -50%;
+  width: 200%;
+  height: 200%;
+  background: linear-gradient(
+    to bottom right,
+    transparent 40%,
+    rgba(255,255,255,0.3) 45%,
+    rgba(255,255,255,0.6) 50%,
+    rgba(255,255,255,0.3) 55%,
+    transparent 60%
+  );
+  animation: epic-shine 3s ease-in-out infinite;
+  pointer-events: none;
+}
+@keyframes epic-shine {
+  0% { transform: translateX(-100%) translateY(-100%) rotate(30deg); }
+  100% { transform: translateX(100%) translateY(100%) rotate(30deg); }
+}
+.tc-back.neg-common {
+  background: linear-gradient(160deg, #4a1c1c 0%, #6b2c2c 50%, #3d1515 100%);
+  border: 2px solid #8b3a3a;
+  box-shadow: 0 4px 20px rgba(139,58,58,0.3);
+}
+.tc-back.neg-rare {
+  background: linear-gradient(160deg, #2d0a0a 0%, #7f1d1d 35%, #4a0e0e 70%, #1a0505 100%);
+  border: 2px solid #dc2626;
+  box-shadow: 0 0 30px rgba(220,38,38,0.4), inset 0 0 15px rgba(220,38,38,0.1);
+  position: relative;
+  overflow: hidden;
+}
+.tc-back.neg-rare::before {
+  content: '';
+  position: absolute;
+  top: -50%;
+  left: -50%;
+  width: 200%;
+  height: 200%;
+  background: linear-gradient(
+    to bottom right,
+    transparent 38%,
+    rgba(255,60,60,0.12) 44%,
+    rgba(255,80,80,0.3) 50%,
+    rgba(255,60,60,0.12) 56%,
+    transparent 62%
+  );
+  animation: epic-shine 4s ease-in-out infinite;
+  pointer-events: none;
+}
+.tc-back.neg-epic {
+  background: linear-gradient(160deg, #0a0000 0%, #450a0a 25%, #7f1d1d 50%, #450a0a 75%, #0a0000 100%);
+  border: 2px solid #f87171;
+  box-shadow: 0 0 40px rgba(248,113,113,0.5), 0 0 80px rgba(220,38,38,0.2), inset 0 0 30px rgba(185,28,28,0.3);
+  position: relative;
+  overflow: hidden;
+}
+.tc-back.neg-epic::before {
+  content: '';
+  position: absolute;
+  top: -50%;
+  left: -50%;
+  width: 200%;
+  height: 200%;
+  background: linear-gradient(
+    to bottom right,
+    transparent 35%,
+    rgba(255,60,60,0.15) 42%,
+    rgba(255,100,100,0.4) 50%,
+    rgba(255,60,60,0.15) 58%,
+    transparent 65%
+  );
+  animation: epic-shine 3s ease-in-out infinite;
+  pointer-events: none;
+}
+.tc-back.neg-epic::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at 30% 70%, rgba(255,0,0,0.15) 0%, transparent 50%),
+              radial-gradient(circle at 70% 30%, rgba(255,0,0,0.1) 0%, transparent 50%);
+  animation: negative-pulse 2s ease-in-out infinite;
+  pointer-events: none;
+}
+@keyframes negative-pulse {
+  0%, 100% { opacity: 0.5; }
+  50% { opacity: 1; }
+}
+.talent-item.neg-common { border-left: 4px solid #8b3a3a; }
+.talent-item.neg-rare { border-left: 4px solid #dc2626; }
+.talent-item.neg-epic { border-left: 4px solid #f87171; }
+@keyframes epic-gradient {
+  0% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+  100% { background-position: 0% 50%; }
+}
+.talent-rarity-tag {
+  font-size: 11px;
+  color: rgba(255,255,255,0.95);
+  margin-bottom: 8px;
+  letter-spacing: 3px;
+  font-weight: 600;
+  text-shadow: 0 2px 4px rgba(0,0,0,0.4);
+  padding: 3px 10px;
+  background: rgba(255,255,255,0.12);
+  border: 1px solid rgba(255,255,255,0.2);
+  border-radius: 4px;
+  backdrop-filter: blur(4px);
+}
+.talent-name { 
+  font-size: 24px; 
+  font-weight: 800; 
+  color: #fff; 
+  text-shadow: 0 2px 8px rgba(0,0,0,0.4);
+  letter-spacing: 1px;
+  text-align: center;
+}
+.talent-desc { 
+  font-size: 13px; 
+  color: rgba(255,255,255,0.92); 
+  line-height: 1.6; 
+  text-shadow: 0 1px 3px rgba(0,0,0,0.3);
+  text-align: center;
+}
+.talent-desc { 
+  font-size: 13px; 
+  color: rgba(255,255,255,0.92); 
+  padding: 0 10px; 
+  line-height: 1.6; 
+  text-shadow: 0 1px 3px rgba(0,0,0,0.3);
+  text-align: center;
+  margin-top: auto;
+}
+.draw-hint { color: #94a3b8; font-size: 18px; padding: 48px; }
 
 .talent-result {
   display: flex; flex-direction: column; gap: 14px;
@@ -751,82 +1418,86 @@ function getAttrColor(val) {
 }
 .talent-item {
   display: flex; align-items: center; gap: 16px;
-  padding: 18px 22px; border-radius: 12px;
+  padding: 18px 22px; border-radius: 16px;
   background: #fff;
   border: 1px solid #e2e8f0;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.04);
 }
 .talent-item.common { border-left: 4px solid #94a3b8; }
 .talent-item.rare { border-left: 4px solid #3b82f6; }
-.talent-item.epic { border-left: 4px solid #f59e0b; }
+.talent-item.epic { border-left: 4px solid #8b5cf6; }
 .ti-rarity { font-size: 14px; color: #94a3b8; min-width: 60px; }
-.ti-name { font-size: 18px; font-weight: 600; color: #1e293b; min-width: 90px; }
+.ti-name { font-size: 18px; font-weight: 700; color: #1e293b; min-width: 90px; }
 .ti-desc { font-size: 15px; color: #64748b; }
 
-.talent-bar { display: flex; align-items: center; gap: 10px; justify-content: center; margin-bottom: 24px; flex-wrap: wrap; }
-.talent-bar-label { font-size: 17px; color: #64748b; }
+.talent-bar { display: flex; align-items: center; gap: 12px; justify-content: center; margin-bottom: 28px; flex-wrap: wrap; }
+.talent-bar-label { font-size: 18px; color: #64748b; }
 
-.gender-row { display: flex; align-items: center; gap: 20px; justify-content: center; margin-bottom: 28px; }
-.gender-label { font-size: 17px; color: #64748b; }
+.gender-row { display: flex; align-items: center; gap: 24px; justify-content: center; margin-bottom: 32px; }
+.gender-label { font-size: 18px; color: #64748b; }
 
-.bazi-section { max-width: 560px; margin: 0 auto 24px; }
-.bazi-title { font-size: 18px; font-weight: 600; color: #6366f1; margin-bottom: 18px; }
+.bazi-section { max-width: 560px; margin: 0 auto 28px; }
+.bazi-title { font-size: 20px; font-weight: 700; color: #6366f1; margin-bottom: 20px; }
 .bazi-label { font-size: 16px; color: #64748b; text-align: right; padding-top: 12px; }
 
-.points-info { font-size: 18px; color: #6366f1; margin-bottom: 24px; }
+.points-info { font-size: 20px; color: #6366f1; margin-bottom: 28px; font-weight: 600; }
 .points-info .warn { color: #ef4444; }
 
-.attr-list { max-width: 560px; margin: 0 auto; display: flex; flex-direction: column; gap: 18px; }
-.attr-row { display: flex; align-items: center; gap: 12px; }
-.attr-emoji { font-size: 26px; width: 36px; text-align: center; }
-.attr-label { font-size: 17px; color: #334155; width: 50px; text-align: right; }
+.attr-list { max-width: 560px; margin: 0 auto; display: flex; flex-direction: column; gap: 20px; }
+.attr-row { display: flex; align-items: center; gap: 14px; }
+.attr-emoji { font-size: 28px; width: 40px; text-align: center; }
+.attr-label { font-size: 18px; color: #334155; width: 56px; text-align: right; font-weight: 500; }
 .attr-slider-wrap { flex: 1; }
-.attr-value { font-size: 22px; font-weight: 700; color: #6366f1; width: 30px; text-align: center; }
-.attr-btns { display: flex; gap: 6px; }
+.attr-value { font-size: 24px; font-weight: 800; color: #6366f1; width: 36px; text-align: center; }
+.attr-btns { display: flex; gap: 8px; }
 
 .game-header {
   display: flex; justify-content: space-between; align-items: center;
-  background: #fff; border-radius: 14px; padding: 16px 24px;
-  margin-bottom: 14px;
-  box-shadow: 0 1px 3px rgba(0,0,0,0.06);
+  background: #fff; border-radius: 16px; padding: 18px 28px;
+  margin-bottom: 16px;
+  border: 1px solid #e2e8f0;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.04);
 }
-.game-info { display: flex; align-items: center; gap: 10px; }
+.game-info { display: flex; align-items: center; gap: 12px; }
 
 .attr-bar-horizontal {
-  display: flex; align-items: center; gap: 16px; flex-wrap: wrap;
-  background: #fff; border-radius: 14px; padding: 14px 20px;
-  margin-bottom: 14px;
-  box-shadow: 0 1px 3px rgba(0,0,0,0.06);
+  display: flex; align-items: center; gap: 18px; flex-wrap: wrap;
+  background: #fff; border-radius: 16px; padding: 16px 24px;
+  margin-bottom: 16px;
+  border: 1px solid #e2e8f0;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.04);
 }
-.abh-item { display: flex; align-items: center; gap: 6px; min-width: 140px; }
-.abh-emoji { font-size: 16px; }
+.abh-item { display: flex; align-items: center; gap: 8px; min-width: 160px; }
+.abh-emoji { font-size: 18px; }
 .abh-item :deep(.el-progress) { flex: 1; }
 .abh-item :deep(.el-progress__text) { font-size: 14px !important; color: #6366f1; }
 .abh-item :deep(.el-progress-bar__outer) { background: #f1f5f9; }
-.abh-talents { display: flex; gap: 6px; flex-wrap: wrap; margin-left: auto; }
+.abh-talents { display: flex; gap: 8px; flex-wrap: wrap; margin-left: auto; }
 
 .game-feed-area { flex: 1; }
 
 .panel {
   background: #fff; border: 1px solid #e2e8f0;
-  border-radius: 14px; padding: 22px;
+  border-radius: 16px; padding: 24px;
   box-shadow: 0 1px 3px rgba(0,0,0,0.04);
 }
-.panel-title { font-size: 16px; font-weight: 600; color: #64748b; margin-bottom: 14px; }
+.panel-title { font-size: 16px; font-weight: 600; color: #64748b; margin-bottom: 16px; text-transform: uppercase; letter-spacing: 1px; }
 
 .timeline-list { max-height: 320px; overflow-y: auto; }
 .timeline-list::-webkit-scrollbar { width: 4px; }
 .timeline-list::-webkit-scrollbar-thumb { background: #e2e8f0; border-radius: 2px; }
-.timeline-item { display: flex; gap: 10px; padding: 6px 0; border-bottom: 1px solid #f1f5f9; font-size: 15px; }
-.tl-age { color: #6366f1; font-weight: 600; white-space: nowrap; min-width: 40px; font-size: 15px; }
-.tl-event { color: #64748b; line-height: 1.5; font-size: 14px; }
+.timeline-item { display: flex; gap: 12px; padding: 8px 0; border-bottom: 1px solid #f1f5f9; font-size: 15px; }
+.tl-age { color: #6366f1; font-weight: 700; white-space: nowrap; min-width: 48px; font-size: 15px; }
+.tl-event { color: #64748b; line-height: 1.6; font-size: 14px; }
 
-.intro-panel { text-align: left; cursor: pointer; }
-.intro-talents { margin-top: 18px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.intro-label { font-size: 15px; color: #64748b; font-weight: 600; }
-.intro-attrs { margin-top: 14px; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-.intro-attr { font-size: 15px; color: #334155; background: #f8fafc; padding: 4px 12px; border-radius: 8px; }
+.intro-panel { text-align: left; cursor: pointer; transition: all 0.3s; }
+.intro-panel:hover { background: #f8fafc; }
+.intro-talents { margin-top: 20px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.intro-label { font-size: 16px; color: #94a3b8; font-weight: 600; }
+.intro-attrs { margin-top: 16px; display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.intro-attr { font-size: 15px; color: #334155; background: #f1f5f9; padding: 6px 14px; border-radius: 10px; }
 .click-hint {
-  margin-top: 28px; text-align: center; color: #94a3b8; font-size: 16px;
+  margin-top: 32px; text-align: center; color: #94a3b8; font-size: 16px;
   animation: pulse-hint 2s ease-in-out infinite;
 }
 @keyframes pulse-hint {
@@ -836,84 +1507,177 @@ function getAttrColor(val) {
 
 .feed-panel { padding: 0; cursor: pointer; }
 .feed-list {
-  max-height: calc(100vh - 260px);
-  overflow-y: auto; padding: 22px;
+  max-height: calc(100vh - 280px);
+  overflow-y: auto; padding: 24px;
 }
 .feed-list::-webkit-scrollbar { width: 4px; }
 .feed-list::-webkit-scrollbar-thumb { background: #e2e8f0; border-radius: 2px; }
-.feed-item { margin-bottom: 20px; }
-.feed-entry {
-  padding: 14px 18px; background: #f8fafc; border-radius: 10px;
-  border-left: 3px solid #6366f1;
+.feed-item { margin-bottom: 24px; animation: fadeInUp 0.5s ease; }
+@keyframes fadeInUp {
+  from { opacity: 0; transform: translateY(20px); }
+  to { opacity: 1; transform: translateY(0); }
 }
-.feed-age { font-size: 14px; color: #6366f1; font-weight: 600; margin-bottom: 6px; }
+.feed-entry {
+  padding: 18px 22px; background: #f8fafc; border-radius: 14px;
+  border-left: 4px solid #6366f1;
+}
+.feed-age { font-size: 14px; color: #6366f1; font-weight: 700; margin-bottom: 8px; text-transform: uppercase; letter-spacing: 1px; }
 .feed-text { font-size: 16px; color: #334155; line-height: 1.8; }
-.feed-changes { margin-top: 8px; display: flex; gap: 8px; flex-wrap: wrap; }
+.feed-changes { margin-top: 12px; display: flex; gap: 10px; flex-wrap: wrap; }
 .feed-event-block {
-  padding: 18px; background: linear-gradient(135deg, #f5f3ff, #eef2ff);
-  border-radius: 12px; border: 1px solid #e0e7ff;
+  padding: 22px; background: linear-gradient(135deg, #f5f3ff, #eef2ff);
+  border-radius: 16px; border: 1px solid #e0e7ff;
 }
 .feed-continue {
-  text-align: center; color: #94a3b8; font-size: 16px; padding: 18px;
+  text-align: center; color: #94a3b8; font-size: 16px; padding: 20px;
   animation: pulse-hint 2s ease-in-out infinite;
 }
 
+.feed-choice {
+  display: flex; align-items: center; gap: 14px;
+  justify-content: flex-end;
+  animation: fadeInUp 0.4s ease;
+}
+.choice-bubble {
+  display: inline-block;
+  background: linear-gradient(135deg, #6366f1, #4f46e5);
+  color: #fff;
+  padding: 10px 20px;
+  border-radius: 16px 16px 4px 16px;
+  font-size: 15px;
+  font-weight: 600;
+  max-width: 80%;
+  word-break: break-all;
+  box-shadow: 0 4px 12px rgba(99,102,241,0.3);
+}
+
 .result-panel { border-left: 4px solid #22c55e; }
-.result-log { font-size: 17px; color: #334155; line-height: 1.9; margin-bottom: 10px; }
-.result-changes { display: flex; gap: 10px; flex-wrap: wrap; }
-.change-tag { font-size: 15px; padding: 4px 10px; border-radius: 6px; }
+.result-log { font-size: 17px; color: #334155; line-height: 1.9; margin-bottom: 12px; }
+.result-changes { display: flex; gap: 12px; flex-wrap: wrap; }
+.change-tag { font-size: 14px; padding: 6px 12px; border-radius: 8px; font-weight: 600; }
 .change-tag.up { background: #f0fdf4; color: #16a34a; }
 .change-tag.down { background: #fef2f2; color: #dc2626; }
 
 .event-panel {}
-.event-age { font-size: 15px; color: #6366f1; margin-bottom: 6px; font-weight: 600; }
-.event-title { font-size: 24px; font-weight: 700; color: #1e293b; margin-bottom: 12px; }
-.event-desc { font-size: 17px; color: #475569; line-height: 1.9; margin-bottom: 22px; white-space: pre-wrap; }
-.event-choices { display: flex; flex-direction: column; gap: 12px; }
+.event-age { font-size: 14px; color: #6366f1; margin-bottom: 8px; font-weight: 700; text-transform: uppercase; letter-spacing: 1px; }
+.event-title { font-size: 26px; font-weight: 800; color: #1e293b; margin-bottom: 14px; }
+.event-desc { font-size: 17px; color: #475569; line-height: 1.9; margin-bottom: 24px; white-space: pre-wrap; }
+.event-choices { display: flex; flex-direction: column; gap: 14px; }
 .choice-btn {
-  display: flex; align-items: center; gap: 14px;
-  padding: 16px 22px; border: 1px solid #e2e8f0; border-radius: 12px;
-  cursor: pointer; font-size: 17px; transition: all 0.2s; background: #fff;
+  display: flex; align-items: center; gap: 16px;
+  padding: 18px 24px; border: 1px solid #e2e8f0; border-radius: 14px;
+  cursor: pointer; font-size: 17px; transition: all 0.3s; background: #fff;
 }
-.choice-btn:hover { border-color: #6366f1; background: #f5f3ff; }
-.choice-id { font-size: 15px; font-weight: 700; color: #6366f1; background: #eef2ff; padding: 4px 12px; border-radius: 6px; }
+.choice-btn:hover { 
+  border-color: #6366f1; 
+  background: #f5f3ff;
+  transform: translateX(8px);
+}
+.choice-id { font-size: 14px; font-weight: 800; color: #6366f1; background: #eef2ff; padding: 6px 14px; border-radius: 8px; }
 .choice-text { color: #334155; }
 
 .loading-box {
-  display: flex; align-items: center; gap: 10px; justify-content: center;
-  padding: 24px; color: #64748b; font-size: 17px;
+  display: flex; align-items: center; gap: 12px; justify-content: center;
+  padding: 28px; color: #64748b; font-size: 17px;
 }
 .loading-icon { animation: spin 1s linear infinite; }
 @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
 
+.mid-draw-overlay {
+  position: fixed; top: 0; left: 0; right: 0; bottom: 0;
+  background: rgba(0,0,0,0.7); z-index: 1000;
+  display: flex; align-items: center; justify-content: center;
+}
+.mid-draw-panel {
+  background: #fff; border-radius: 16px; padding: 32px; max-width: 780px; width: 90%; text-align: center;
+}
+.mid-draw-cards {
+  flex-wrap: nowrap !important;
+  min-height: auto !important;
+  padding-top: 0 !important;
+}
+.mid-draw-cards .talent-card-wrapper {
+  flex: 1;
+}
+.mid-draw-title { font-size: 20px; font-weight: 700; margin-bottom: 4px; }
+.mid-draw-sub { font-size: 14px; color: #999; margin-bottom: 20px; }
+.mid-draw-selected { display: flex; justify-content: center; padding: 32px 0; }
+.talent-cards-selected {
+  display: flex;
+  justify-content: center;
+  margin: 48px 0;
+}
+.talent-selected-card { 
+  width: 200px; 
+  height: 280px; 
+  border-radius: 20px;
+  transform: scale(1.2);
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  overflow: hidden;
+}
+.card-top {
+  height: 25%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding-top: 10px;
+}
+.card-middle {
+  height: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.card-bottom {
+  height: 25%;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 0 12px 16px;
+}
+
+.stream-box {
+  display: flex; align-items: flex-start; padding: 12px 16px;
+  background: rgba(0,0,0,0.03); border-radius: 8px; min-height: 60px;
+}
+.stream-text { white-space: pre-wrap; word-break: break-all; line-height: 1.6; }
+.stream-cursor { animation: blink 0.8s infinite; color: var(--el-color-primary); font-size: 14px; }
+@keyframes blink { 0%,50% { opacity: 1; } 51%,100% { opacity: 0; } }
+
 .ending-card {
-  max-width: 640px; margin: 0 auto; text-align: center;
-  background: #fff; border-radius: 20px; padding: 48px 40px;
+  max-width: 680px; margin: 0 auto; text-align: center;
+  background: #fff; border-radius: 24px; padding: 56px 48px;
+  border: 1px solid #e2e8f0;
   box-shadow: 0 4px 24px rgba(0,0,0,0.06);
 }
-.ending-icon { font-size: 64px; margin-bottom: 20px; }
-.ending-title { font-size: 34px; font-weight: 700; color: #1e293b; margin-bottom: 10px; }
-.ending-name { font-size: 22px; color: #6366f1; margin-bottom: 20px; }
-.ending-score { margin-bottom: 32px; }
-.score-num { font-size: 48px; font-weight: 700; color: #6366f1; }
-.score-unit { font-size: 22px; color: #94a3b8; margin-left: 4px; }
-.ending-section { text-align: left; margin-top: 24px; }
-.ending-summary { font-size: 17px; color: #334155; line-height: 1.9; margin-bottom: 16px; }
-.ending-personality { font-size: 16px; color: #64748b; line-height: 1.9; padding: 16px; background: #f8fafc; border-radius: 10px; }
-.final-attrs { display: flex; flex-wrap: wrap; gap: 12px; }
-.fa-item { display: flex; align-items: center; gap: 8px; font-size: 17px; background: #f8fafc; padding: 10px 18px; border-radius: 10px; }
-.fa-emoji { font-size: 20px; }
+.ending-icon { font-size: 72px; margin-bottom: 24px; }
+.ending-title { font-size: 38px; font-weight: 800; color: #1e293b; margin-bottom: 12px; }
+.ending-name { font-size: 24px; color: #6366f1; margin-bottom: 24px; font-style: italic; }
+.ending-score { margin-bottom: 36px; }
+.score-num { font-size: 56px; font-weight: 900; color: #6366f1; }
+.score-unit { font-size: 24px; color: #94a3b8; margin-left: 6px; }
+.ending-section { text-align: left; margin-top: 28px; }
+.ending-summary { font-size: 17px; color: #334155; line-height: 1.9; margin-bottom: 18px; }
+.ending-personality { font-size: 16px; color: #64748b; line-height: 1.9; padding: 20px; background: #f8fafc; border-radius: 14px; border: 1px solid #e2e8f0; }
+.final-attrs { display: flex; flex-wrap: wrap; gap: 14px; }
+.fa-item { display: flex; align-items: center; gap: 10px; font-size: 17px; background: #f8fafc; padding: 12px 20px; border-radius: 12px; border: 1px solid #e2e8f0; }
+.fa-emoji { font-size: 22px; }
 .fa-label { color: #64748b; }
-.fa-value { font-weight: 600; color: #6366f1; }
+.fa-value { font-weight: 700; color: #6366f1; }
 .timeline-list.compact { max-height: 320px; }
 
 :deep(.el-tag) { border: none; font-size: 14px; }
-:deep(.el-radio-button__inner) { background: #fff; border-color: #e2e8f0 !important; color: #64748b; font-size: 16px; padding: 10px 20px; }
+:deep(.el-radio-button__inner) { background: #fff; border-color: #e2e8f0 !important; color: #64748b; font-size: 16px; padding: 12px 24px; }
 :deep(.el-radio-button__original-radio:checked + .el-radio-button__inner) {
-  background: #6366f1 !important; border-color: #6366f1 !important; color: #fff;
+  background: linear-gradient(135deg, #6366f1, #4f46e5) !important; border-color: #6366f1 !important; color: #fff;
 }
 :deep(.el-input__wrapper), :deep(.el-select__wrapper) {
-  background: #fff; box-shadow: 0 0 0 1px #e2e8f0;
+  background: #fff !important; box-shadow: 0 0 0 1px #e2e8f0 !important;
 }
-:deep(.el-input__inner) { color: #334155; font-size: 16px; }
+:deep(.el-input__inner) { color: #334155 !important; font-size: 16px; }
+:deep(.el-slider__runway) { background: #e2e8f0 !important; }
+:deep(.el-slider__bar) { background: linear-gradient(135deg, #6366f1, #4f46e5) !important; }
+:deep(.el-slider__button) { border-color: #6366f1 !important; background: #fff !important; }
 </style>

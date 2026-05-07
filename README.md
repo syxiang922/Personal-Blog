@@ -1,6 +1,6 @@
 # nayuyu.top
 
-个人网站全栈项目，前端 Vue3 + Element Plus，后端 Express + MySQL（Sequelize），提供文章管理、免费 API 接口、评论系统、权限管理、玄学工具（八字排盘、紫微斗数）、人生模拟器及后台管理等功能。
+个人网站全栈项目，前端 Vue3 + Element Plus，后端 Express + MySQL（Sequelize），提供文章管理、免费 API 接口、评论系统、权限管理、玄学工具（八字排盘、紫微斗数、梅花易数、六爻）、AI 人生模拟器及后台管理等功能。
 
 ## 技术栈
 
@@ -23,7 +23,7 @@ nayuyu.top/
 │   ├── controllers/         # 业务逻辑
 │   ├── routes/              # 路由定义
 │   ├── middleware/          # 中间件（JWT 认证、管理员鉴权、权限检查、IP 限流）
-│   └── services/            # 服务层（万年历、八字排盘、紫微斗数、AI 调用、人生天赋）
+│   └── services/            # 服务层（万年历、八字排盘、紫微斗数、梅花易数、六爻、AI 调用、人生天赋）
 ├── web/                     # 前端
 │   ├── src/
 │   │   ├── views/           # 前台页面（首页、文章详情、API 列表/详情、关于、登录/注册、八字排盘、紫微斗数、人生模拟器）
@@ -34,7 +34,7 @@ nayuyu.top/
 │   │   ├── api/             # Axios 封装及接口定义
 │   │   └── router/          # 路由配置
 │   └── vite.config.js       # Vite 配置（代理 /api → localhost:3000）
-├── docs/                    # 项目文档
+├── docs/                    # 项目文档（PRD、任务管理）
 └── .gitignore
 ```
 
@@ -42,7 +42,7 @@ nayuyu.top/
 
 - **用户系统** — 注册、登录（支持手机号/用户名）、JWT 认证、个人资料
 - **权限管理系统**
-  - 角色管理 — 创建/编辑角色，分配权限（dashboard、article、api、comment、menu、member、log、config、account、role、xuanxue、bazi、ziwei、meihua、liuyao）
+  - 角色管理 — 创建/编辑角色，分配权限
   - 账号管理 — 用户 CRUD、重置密码、分配角色
   - 后台菜单动态渲染 — 根据用户权限自动显示侧边栏菜单
 - **文章管理** — 文章 CRUD、分类、标签、浏览计数、封面
@@ -51,19 +51,21 @@ nayuyu.top/
 - **玄学工具**
   - 八字排盘 — 支持阳历/阴历输入、真太阳时校正、四柱排盘、十神分析、五行统计、大运流年、神煞、命理解读（性格/事业/婚姻/健康）
   - 紫微斗数 — 命宫/身宫定位、主星排布（紫微星系/天府星系/辅星）、四化飞星、十二宫盘面、大限推算、命理解读
-  - 梅花易数 — 开发中
-  - 六爻预测 — 开发中
-- **人生模拟器** — AI 驱动的人生模拟游戏
-  - 多世界选择 — 现代都市、凡人修仙、八字世界
-  - 天赋抽卡 — 随机抽取天赋，每日限重置
-  - 属性分配 — 不同世界不同属性体系
-  - AI 事件生成 — 根据选择和属性动态生成人生事件
-  - 人生结算 — AI 生成总结、称号、评分、性格分析
-  - 游戏历史 — 查看过往模拟记录
+  - 梅花易数 — 时间/报数/手动三种起卦方式，卦象解读，AI智能分析
+  - 六爻预测 — 硬币模拟/时间起卦/手动装卦，六亲六神世应，六爻解读
+- **AI 人生模拟器** — AI 驱动的人生模拟游戏
+  - 多世界选择 — 现代都市（25点）、凡人修仙（20点）、八字世界
+  - 天赋抽卡 — 三世界各天赋池，分普通/稀有/史诗三档，每日重置3次
+  - 属性分配 — 不同世界不同属性体系，滑动条+按钮交互
+  - 八字输入 — 四柱天干地支选择器
+  - AI 事件生成 — 根据选择和属性动态生成人生事件，关键年龄触发 AI，平淡期自动跳过
+  - 人生结算 — AI 生成总结、称号、评分（0-100）、性格分析
+  - 游戏历史 — 登录用户可查看/删除过往模拟记录
+  - 人生履历时间线 — 游戏中实时展示关键事件记录
 - **评论系统** — 文章/接口评论、回复、管理员审核
 - **菜单管理** — 前台/后台菜单分离管理，支持权限标识
 - **会员系统** — 按接口授权、设置每日调用上限、过期时间
-- **调用日志** — 记录每次 API 调用的 IP、参数、响应码、耗时
+- **调用日志** — 统一记录所有操作日志（开放API/玄学工具/AI调用/管理操作），支持按类型筛选查看
 - **站点配置** — 键值对形式的站点设置（含 AI 大模型配置）
 - **IP 限流** — 基于 API 维度的每日调用次数限制
 
@@ -81,34 +83,45 @@ nayuyu.top/
 | ApiLog | API 调用日志 |
 | SiteConfig | 站点配置 |
 | BaziHistory | 八字排盘历史记录 |
+| ZiweiHistory | 紫微斗数历史记录（待新增） |
+| MeihuaHistory | 梅花易数历史记录（待新增） |
+| LiuyaoHistory | 六爻预测历史记录（待新增） |
 | LifeGame | 人生模拟器游戏存档 |
+| OperationLog | 操作日志（待新增） |
 
 ## 后台管理（/admin）
 
 管理员登录后可访问，包含以下模块：
 
-| 模块 | 路径 | 权限标识 |
-|------|------|----------|
-| 仪表盘 | /admin | dashboard |
-| 文章管理 | /admin/articles | article |
-| 接口管理 | /admin/apis | api |
-| 评论管理 | /admin/comments | comment |
-| 调用日志 | /admin/logs | log |
-| 权限管理 | - | - |
-| └ 账号管理 | /admin/accounts | account |
-| └ 角色管理 | /admin/roles | role |
-| └ 菜单管理 | /admin/menus | menu |
-| └ 会员管理 | /admin/members | member |
-| 玄学管理 | /admin/xuanxue | xuanxue |
-| 站点配置 | /admin/config | config |
+| 模块 | 路径 | 权限标识 | 状态 |
+|------|------|----------|------|
+| 仪表盘 | /admin | dashboard | ✅ 完成 |
+| 文章管理 | /admin/articles | article | ✅ 完成 |
+| 接口管理 | /admin/apis | api | ✅ 完成 |
+| 评论管理 | /admin/comments | comment | ✅ 完成 |
+| 调用日志 | /admin/logs（父菜单，下设API调用/玄学工具/AI人生/管理操作子菜单） | log | ⚙️ 开发中 |
+| 玄学管理 | /admin/xuanxue | xuanxue | ✅ 完成 |
+| └ 八字管理 | /admin/bazi | bazi | ✅ 完成 |
+| └ 紫微斗数 | /admin/ziwei | ziwei | ✅ 完成（待补历史记录） |
+| └ 梅花易数 | /admin/meihua | meihua | ⚙️ 开发中 |
+| └ 六爻预测 | /admin/liuyao | liuyao | ⚙️ 开发中 |
+| 权限管理 | - | - | ✅ 完成 |
+| └ 账号管理 | /admin/accounts | account | ✅ 完成 |
+| └ 角色管理 | /admin/roles | role | ✅ 完成 |
+| └ 菜单管理 | /admin/menus | menu | ✅ 完成 |
+| └ 会员管理 | /admin/members | member | ✅ 完成 |
+| AI人生模拟 | /admin/life | life | ✅ 完成 |
+| 站点配置 | /admin/config | config | ✅ 完成 |
 
 ## 默认角色
 
 | 角色 | 标识 | 权限 |
 |------|------|------|
-| 超级管理员 | super_admin | 全部权限（含玄学模块） |
+| 超级管理员 | super_admin | 全部权限（含玄学模块、AI人生模拟） |
 | 编辑 | editor | dashboard、article、comment |
 | 访客 | viewer | dashboard |
+
+> 默认管理员账号：`admin` / `admin123`（首次启动自动创建）
 
 ## 快速开始
 
@@ -185,12 +198,12 @@ npm run dev
 | `/api/comments` | 评论管理 | 写操作需登录 |
 | `/api/menus` | 菜单管理 | 写操作需 admin |
 | `/api/config` | 站点配置 | 写操作需 admin |
-| `/api/logs` | 调用日志 | admin |
+| `/api/logs` | 日志管理（/api/api、/operations、/operations/stats、/operations/modules） | admin |
 | `/api/members` | 会员管理 | admin |
 | `/api/roles` | 角色管理 | admin |
 | `/api/accounts` | 账号管理 | admin |
-| `/api/xuanxue` | 玄学工具（八字排盘、紫微斗数、梅花易数、六爻） | 部分需要 |
-| `/api/life` | 人生模拟器 | 历史记录需登录 |
+| `/api/xuanxue` | 玄学工具（八字/紫微完整，梅花易数/六爻待开发） | 部分需要 |
+| `/api/life` | 人生模拟器（抽取/创建/选择/结算均无需登录；历史记录需登录） | 部分需要 |
 | `/api/service/calendar` | 万年历接口 | 免费调用，IP 限流 |
 
 ## 八字排盘接口示例

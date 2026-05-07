@@ -20,6 +20,7 @@ module.exports = (sequelize, DataTypes) => {
     ending_summary: { type: DataTypes.TEXT('long') },
     personality_analysis: { type: DataTypes.TEXT('long') },
     user_id: { type: DataTypes.INTEGER },
+    mid_game_draws: { type: DataTypes.JSON },
   }, {
     tableName: 'life_games',
     timestamps: true,

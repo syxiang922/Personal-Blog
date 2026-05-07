@@ -38,6 +38,7 @@ export const getProfile = () => http.get('/auth/profile')
 
 export const getLogs = (params) => http.get('/logs', { params })
 export const getLogStats = () => http.get('/logs/stats')
+export const getLogsByType = (type, params) => http.get(`/logs/${type}`, { params })
 
 export const getMembers = (params) => http.get('/members', { params })
 export const createMember = (data) => http.post('/members', data)
@@ -65,7 +66,9 @@ export const deleteBaziHistory = (id) => http.delete(`/xuanxue/bazi/history/${id
 export const calculateZiwei = (data) => http.post('/xuanxue/ziwei/calculate', data)
 
 export const lifeDrawTalents = (data) => http.post('/life/draw-talents', data)
-export const lifeResetTalents = (data) => http.post('/life/reset-talents', data)
+export const lifeRefreshTalent = (data) => http.post('/life/refresh-talent', data)
+export const lifeMidGameDraw = (data) => http.post('/life/mid-game-draw', data)
+export const lifeMidGameSelect = (data) => http.post('/life/mid-game-select', data)
 export const lifeCreateGame = (data) => http.post('/life/create', data)
 export const lifeInitStory = (data) => http.post('/life/init-story', data)
 export const lifeChoose = (data) => http.post('/life/choose', data)

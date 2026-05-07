@@ -1,5 +1,6 @@
 const bcrypt = require('bcryptjs');
 const db = require('../models');
+const { log } = require('../services/logService');
 
 exports.list = async (req, res) => {
   try {
@@ -54,6 +55,7 @@ exports.create = async (req, res) => {
     }
     const hashed = await bcrypt.hash(password, 10);
     const user = await db.User.create({ username, nickname, password: hashed, phone, email, role_id: role_id || null, status: status ?? 1 });
+    await log('admin', `创建账号: ${nickname}`, { req });
     res.json({ code: 200, msg: '创建成功', data: { id: user.id, nickname: user.nickname } });
   } catch (e) {
     res.json({ code: 500, msg: e.message });
@@ -74,6 +76,7 @@ exports.update = async (req, res) => {
       if (exists) return res.json({ code: 400, msg: '手机号已存在' });
     }
     await user.update({ username, nickname, phone, email, role_id, status });
+    await log('admin', `更新账号: ${nickname || user.nickname}`, { req });
     res.json({ code: 200, msg: '更新成功' });
   } catch (e) {
     res.json({ code: 500, msg: e.message });
@@ -90,6 +93,7 @@ exports.resetPassword = async (req, res) => {
       password += chars.charAt(Math.floor(Math.random() * chars.length));
     }
     await user.update({ password: await bcrypt.hash(password, 10) });
+    await log('admin', `重置密码: ${user.nickname}`, { req });
     res.json({ code: 200, msg: '密码重置成功', data: { password } });
   } catch (e) {
     res.json({ code: 500, msg: e.message });
@@ -103,6 +107,7 @@ exports.remove = async (req, res) => {
     const role = await db.Role.findByPk(user.role_id);
     if (role && role.name === 'super_admin') return res.json({ code: 400, msg: '超级管理员不可删除' });
     await user.destroy();
+    await log('admin', `删除账号: ${user.nickname}`, { req });
     res.json({ code: 200, msg: '删除成功' });
   } catch (e) {
     res.json({ code: 500, msg: e.message });

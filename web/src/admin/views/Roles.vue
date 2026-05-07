@@ -75,30 +75,30 @@
 
 <script setup>
 import { ref, onMounted } from 'vue'
-import { getRoles, createRole, updateRole, deleteRole } from '../../api'
+import { getRoles, createRole, updateRole, deleteRole, getAdminMenus } from '../../api'
 import { ElMessage, ElMessageBox } from 'element-plus'
 
-const allPermissions = [
-  { value: 'dashboard', label: '仪表盘' },
-  { value: 'article', label: '文章管理' },
-  { value: 'api', label: '接口管理' },
-  { value: 'comment', label: '评论管理' },
-  { value: 'menu', label: '菜单管理' },
-  { value: 'member', label: '会员管理' },
-  { value: 'log', label: '调用日志' },
-  { value: 'config', label: '站点配置' },
-  { value: 'account', label: '账号管理' },
-  { value: 'role', label: '角色管理' },
-  { value: 'xuanxue', label: '玄学世界' },
-  { value: 'bazi', label: '八字解析' },
-  { value: 'meihua', label: '梅花解析' },
-  { value: 'liuyao', label: '六爻解析' },
-  { value: 'ziwei', label: '紫微解析' },
-  { value: 'life', label: 'AI人生模拟' },
-]
-
+const allPermissions = ref([])
 const permMap = {}
-allPermissions.forEach(p => { permMap[p.value] = p.label })
+
+const loadPermissions = async () => {
+  try {
+    const res = await getAdminMenus({ type: 'admin' })
+    if (res.code === 200) {
+      const menus = res.data || []
+      const permSet = new Map()
+      menus.forEach(m => {
+        if (m.permission && !permSet.has(m.permission)) {
+          permSet.set(m.permission, m.name)
+        }
+      })
+      allPermissions.value = Array.from(permSet.entries()).map(([value, label]) => {
+        permMap[value] = label
+        return { value, label }
+      })
+    }
+  } catch {}
+}
 
 const list = ref([])
 const loading = ref(false)
@@ -162,17 +162,52 @@ const handleDelete = async (row) => {
   }
 }
 
-onMounted(loadData)
+onMounted(() => { loadPermissions(); loadData() })
 </script>
 
 <style scoped>
-.page-title { font-size: 20px; font-weight: 700; margin-bottom: 20px; color: var(--text); }
-.admin-card { background: #fff; border-radius: var(--radius); padding: 24px; box-shadow: var(--shadow); border: 1px solid var(--border); }
-.toolbar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
-.pagination-wrap { display: flex; justify-content: flex-end; margin-top: 20px; }
-.perm-tag { margin: 2px 4px 2px 0; }
-:deep(.el-table) { border-radius: var(--radius-sm); overflow: hidden; }
-:deep(.el-table th.el-table__cell) { background: #f8fafc !important; color: var(--text) !important; font-weight: 600 !important; }
-:deep(.el-dialog) { border-radius: var(--radius) !important; }
-:deep(.el-dialog__header) { border-bottom: 1px solid var(--border); padding-bottom: 16px; }
+.page-title {
+  font-size: 22px;
+  font-weight: 700;
+  margin-bottom: 24px;
+  color: var(--text);
+}
+.admin-card {
+  background: #fff;
+  border-radius: var(--radius);
+  padding: 24px;
+  box-shadow: var(--shadow);
+  border: 1px solid var(--border);
+}
+.toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 20px;
+}
+.pagination-wrap {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 20px;
+}
+.perm-tag {
+  margin: 2px 4px 2px 0;
+}
+:deep(.el-table) {
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+}
+:deep(.el-table th.el-table__cell) {
+  background: #f8fafc !important;
+  color: var(--text) !important;
+  font-weight: 600 !important;
+}
+:deep(.el-dialog) {
+  border-radius: var(--radius) !important;
+}
+:deep(.el-dialog__header) {
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 16px;
+  margin-bottom: 16px;
+}
 </style>

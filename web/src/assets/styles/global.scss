@@ -1,5 +1,21 @@
 * { margin: 0; padding: 0; box-sizing: border-box; }
 
+html, body {
+  height: 100%;
+}
+
+#app {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.app-wrapper {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
 :root {
   --primary: #6366f1;
   --primary-light: #818cf8;
@@ -7,7 +23,7 @@
   --primary-bg: linear-gradient(135deg, #6366f1 0%, #8b5cf6 50%, #a78bfa 100%);
   --accent: #8b5cf6;
   --accent-light: #c4b5fd;
-  --bg: #f0f2f5;
+  --bg: #f8fafc;
   --card-bg: #ffffff;
   --text: #1e293b;
   --text-secondary: #64748b;

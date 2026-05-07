@@ -83,8 +83,7 @@ onMounted(fetchArticles)
 <style scoped>
 .hero {
   background: var(--primary-bg);
-  padding: 64px 0 56px;
-  margin: -32px -20px 0;
+  padding: 80px 0 70px;
   text-align: center;
   position: relative;
   overflow: hidden;
@@ -96,45 +95,47 @@ onMounted(fetchArticles)
   background: url("data:image/svg+xml,%3Csvg width='60' height='60' viewBox='0 0 60 60' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none' fill-rule='evenodd'%3E%3Cg fill='%23ffffff' fill-opacity='0.05'%3E%3Cpath d='M36 34v-4h-2v4h-4v2h4v4h2v-4h4v-2h-4zm0-30V0h-2v4h-4v2h4v4h2V6h4V4h-4zM6 34v-4H4v4H0v2h4v4h2v-4h4v-2H6zM6 4V0H4v4H0v2h4v4h2V6h4V4H6z'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E");
 }
 .hero-title {
-  font-size: 36px;
+  font-size: 42px;
   font-weight: 800;
   color: #fff;
-  margin-bottom: 12px;
+  margin-bottom: 16px;
   position: relative;
+  text-shadow: 0 2px 4px rgba(0,0,0,0.1);
 }
 .hero-subtitle {
-  font-size: 16px;
-  color: rgba(255,255,255,0.85);
-  margin-bottom: 28px;
+  font-size: 18px;
+  color: rgba(255,255,255,0.9);
+  margin-bottom: 32px;
   position: relative;
 }
 .hero-stats {
   display: inline-flex;
   align-items: center;
-  gap: 24px;
+  gap: 32px;
   background: rgba(255,255,255,0.15);
   backdrop-filter: blur(10px);
-  padding: 12px 32px;
+  padding: 16px 40px;
   border-radius: var(--radius);
   position: relative;
+  border: 1px solid rgba(255,255,255,0.2);
 }
 .stat-item { text-align: center; }
-.stat-num { display: block; font-size: 24px; font-weight: 700; color: #fff; }
-.stat-label { font-size: 13px; color: rgba(255,255,255,0.8); }
-.stat-divider { width: 1px; height: 32px; background: rgba(255,255,255,0.25); }
+.stat-num { display: block; font-size: 28px; font-weight: 700; color: #fff; }
+.stat-label { font-size: 14px; color: rgba(255,255,255,0.85); }
+.stat-divider { width: 1px; height: 36px; background: rgba(255,255,255,0.25); }
 
 .section-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin: 40px 0 24px;
+  margin: 48px 0 28px;
 }
 .section-header h2 {
-  font-size: 20px;
+  font-size: 22px;
   font-weight: 700;
   color: var(--text);
   position: relative;
-  padding-left: 14px;
+  padding-left: 16px;
 }
 .section-header h2::before {
   content: '';
@@ -158,5 +159,5 @@ onMounted(fetchArticles)
   font-weight: 700;
   color: rgba(255,255,255,0.6);
 }
-.card-tags { margin-bottom: 8px; }
+.card-tags { margin-bottom: 10px; }
 </style>

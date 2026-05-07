@@ -116,9 +116,9 @@ onMounted(loadData)
 
 <style scoped>
 .page-title {
-  font-size: 20px;
+  font-size: 22px;
   font-weight: 700;
-  margin-bottom: 20px;
+  margin-bottom: 24px;
   color: var(--text);
 }
 .admin-card {
@@ -132,7 +132,7 @@ onMounted(loadData)
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 16px;
+  margin-bottom: 20px;
 }
 .pagination-wrap {
   display: flex;
@@ -154,5 +154,6 @@ onMounted(loadData)
 :deep(.el-dialog__header) {
   border-bottom: 1px solid var(--border);
   padding-bottom: 16px;
+  margin-bottom: 16px;
 }
 </style>

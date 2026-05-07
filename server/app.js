@@ -39,6 +39,30 @@ app.use((err, req, res, next) => {
   try {
     await ensureDatabase();
     await sequelize.sync({ force: false, logging: false });
+
+    const apiLogsTable = await sequelize.getQueryInterface().describeTable('api_logs');
+    if (!apiLogsTable.type) {
+      await sequelize.getQueryInterface().addColumn('api_logs', 'type', { type: sequelize.Sequelize.STRING(20), defaultValue: 'api' });
+    }
+    if (!apiLogsTable.detail) {
+      await sequelize.getQueryInterface().addColumn('api_logs', 'detail', { type: sequelize.Sequelize.TEXT });
+    }
+    if (apiLogsTable.api_id && apiLogsTable.api_id.allowNull === false) {
+      await sequelize.getQueryInterface().changeColumn('api_logs', 'api_id', { type: sequelize.Sequelize.INTEGER, defaultValue: 0, allowNull: true });
+    }
+    if (apiLogsTable.ip && apiLogsTable.ip.allowNull === false) {
+      await sequelize.getQueryInterface().changeColumn('api_logs', 'ip', { type: sequelize.Sequelize.STRING(50), defaultValue: '', allowNull: true });
+    }
+
+    try {
+      await sequelize.query('ALTER TABLE api_logs DROP FOREIGN KEY api_logs_ibfk_1');
+    } catch {}
+
+    const lgTable = await sequelize.getQueryInterface().describeTable('life_games');
+    if (!lgTable.mid_game_draws) {
+      await sequelize.getQueryInterface().addColumn('life_games', 'mid_game_draws', { type: sequelize.Sequelize.JSON });
+    }
+
     console.log('数据库同步完成');
 
     const roleCount = await db.Role.count();
@@ -100,7 +124,11 @@ app.use((err, req, res, next) => {
         { name: '文章管理', path: '/admin/articles', icon: 'Document', sort_order: 2, type: 'admin', permission: 'article', parent_id: 0 },
         { name: '接口管理', path: '/admin/apis', icon: 'Connection', sort_order: 3, type: 'admin', permission: 'api', parent_id: 0 },
         { name: '评论管理', path: '/admin/comments', icon: 'ChatDotRound', sort_order: 4, type: 'admin', permission: 'comment', parent_id: 0 },
-        { name: '调用日志', path: '/admin/logs', icon: 'TrendCharts', sort_order: 5, type: 'admin', permission: 'log', parent_id: 0 },
+        { name: '日志管理', path: '', icon: 'TrendCharts', sort_order: 5, type: 'admin', permission: 'log', parent_id: 0, is_group: 1 },
+        { name: 'API调用', path: '/admin/logs/api', icon: 'Connection', sort_order: 51, type: 'admin', permission: 'log', parent_id: 5 },
+        { name: '玄学工具', path: '/admin/logs/xuanxue', icon: 'Star', sort_order: 52, type: 'admin', permission: 'log', parent_id: 5 },
+        { name: 'AI人生', path: '/admin/logs/life', icon: 'MagicStick', sort_order: 53, type: 'admin', permission: 'log', parent_id: 5 },
+        { name: '管理操作', path: '/admin/logs/admin', icon: 'Setting', sort_order: 54, type: 'admin', permission: 'log', parent_id: 5 },
         { name: '权限管理', path: '', icon: 'Key', sort_order: 6, type: 'admin', permission: null, parent_id: 0, is_group: 1 },
         { name: '账号管理', path: '/admin/accounts', icon: 'Avatar', sort_order: 7, type: 'admin', permission: 'account', parent_id: 6 },
         { name: '角色管理', path: '/admin/roles', icon: 'Key', sort_order: 8, type: 'admin', permission: 'role', parent_id: 6 },
@@ -115,11 +143,56 @@ app.use((err, req, res, next) => {
         { name: 'AI人生模拟', path: '/admin/life', icon: 'MagicStick', sort_order: 17, type: 'admin', permission: 'life', parent_id: 12 },
       ]);
     } else {
+      const logGroup = await db.Menu.findOne({ where: { name: '日志管理', type: 'admin', is_group: 1 } });
+      if (!logGroup) {
+        const oldLog = await db.Menu.findOne({ where: { name: '调用日志', type: 'admin' } });
+        if (oldLog) {
+          await oldLog.update({ name: '日志管理', path: '', is_group: 1 });
+          const logSO = oldLog.sort_order;
+          const existing = await db.Menu.count({ where: { parent_id: logSO } });
+          if (existing === 0) {
+            await db.Menu.bulkCreate([
+              { name: 'API调用', path: '/admin/logs/api', icon: 'Connection', sort_order: 51, type: 'admin', permission: 'log', parent_id: logSO },
+              { name: '玄学工具', path: '/admin/logs/xuanxue', icon: 'Star', sort_order: 52, type: 'admin', permission: 'log', parent_id: logSO },
+              { name: 'AI人生', path: '/admin/logs/life', icon: 'MagicStick', sort_order: 53, type: 'admin', permission: 'log', parent_id: logSO },
+              { name: '管理操作', path: '/admin/logs/admin', icon: 'Setting', sort_order: 54, type: 'admin', permission: 'log', parent_id: logSO },
+            ]);
+          }
+        } else {
+          const last = await db.Menu.findOne({ where: { type: 'admin', parent_id: 0 }, order: [['sort_order', 'DESC']] });
+          const so = (last?.sort_order || 5) + 1;
+          await db.Menu.create({ name: '日志管理', path: '', icon: 'TrendCharts', sort_order: so, type: 'admin', permission: 'log', is_group: 1 });
+          await db.Menu.bulkCreate([
+            { name: 'API调用', path: '/admin/logs/api', icon: 'Connection', sort_order: 51, type: 'admin', permission: 'log', parent_id: so },
+            { name: '玄学工具', path: '/admin/logs/xuanxue', icon: 'Star', sort_order: 52, type: 'admin', permission: 'log', parent_id: so },
+            { name: 'AI人生', path: '/admin/logs/life', icon: 'MagicStick', sort_order: 53, type: 'admin', permission: 'log', parent_id: so },
+            { name: '管理操作', path: '/admin/logs/admin', icon: 'Setting', sort_order: 54, type: 'admin', permission: 'log', parent_id: so },
+          ]);
+        }
+      }
+
+      const xuanxueGroup = await db.Menu.findOne({ where: { name: '玄学世界', type: 'admin', is_group: 1 } });
+      if (!xuanxueGroup) {
+        const oldXuanxue = await db.Menu.findOne({ where: { name: '玄学世界', type: 'admin' } });
+        if (!oldXuanxue) {
+          const last = await db.Menu.findOne({ where: { type: 'admin', parent_id: 0 }, order: [['sort_order', 'DESC']] });
+          const so = (last?.sort_order || 11) + 1;
+          await db.Menu.create({ name: '玄学世界', path: '', icon: 'Star', sort_order: so, type: 'admin', permission: null, is_group: 1 });
+          await db.Menu.bulkCreate([
+            { name: '八字解析', path: '/admin/bazi', icon: 'Sunrise', sort_order: so + 1, type: 'admin', permission: 'bazi', parent_id: so },
+            { name: '梅花解析', path: '/admin/meihua', icon: 'Flower', sort_order: so + 2, type: 'admin', permission: 'meihua', parent_id: so },
+            { name: '六爻解析', path: '/admin/liuyao', icon: 'Grid', sort_order: so + 3, type: 'admin', permission: 'liuyao', parent_id: so },
+            { name: '紫微解析', path: '/admin/ziwei', icon: 'Compass', sort_order: so + 4, type: 'admin', permission: 'ziwei', parent_id: so },
+            { name: 'AI人生模拟', path: '/admin/life', icon: 'MagicStick', sort_order: so + 5, type: 'admin', permission: 'life', parent_id: so },
+          ]);
+        } else {
+          await oldXuanxue.update({ is_group: 1, path: '' });
+        }
+      }
+
       const lifeAdmin = await db.Menu.findOne({ where: { path: '/admin/life', type: 'admin' } });
-      if (!lifeAdmin) {
-        const xuanxueGroup = await db.Menu.findOne({ where: { is_group: 1, type: 'admin', icon: 'Star' } });
-        const parentId = xuanxueGroup ? xuanxueGroup.sort_order : 12;
-        await db.Menu.create({ name: 'AI人生模拟', path: '/admin/life', icon: 'MagicStick', sort_order: 17, type: 'admin', permission: 'life', parent_id: parentId });
+      if (!lifeAdmin && xuanxueGroup) {
+        await db.Menu.create({ name: 'AI人生模拟', path: '/admin/life', icon: 'MagicStick', sort_order: 17, type: 'admin', permission: 'life', parent_id: xuanxueGroup.sort_order });
       }
     }
 

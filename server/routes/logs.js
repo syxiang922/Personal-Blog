@@ -5,5 +5,7 @@ const admin = require('../middleware/admin');
 
 router.get('/', auth, admin, logCtrl.list);
 router.get('/stats', auth, admin, logCtrl.stats);
+router.get('/:type', auth, admin, logCtrl.listByType);
+router.get('/:type/stats', auth, admin, logCtrl.statsByType);
 
 module.exports = router;

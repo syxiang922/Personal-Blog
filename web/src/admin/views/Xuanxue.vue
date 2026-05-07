@@ -25,6 +25,17 @@ const pageTitle = computed(() => {
 </script>
 
 <style scoped>
-.page-title { font-size: 20px; font-weight: 700; margin-bottom: 20px; color: var(--text); }
-.admin-card { background: #fff; border-radius: var(--radius); padding: 24px; box-shadow: var(--shadow); border: 1px solid var(--border); }
+.page-title {
+  font-size: 22px;
+  font-weight: 700;
+  margin-bottom: 24px;
+  color: var(--text);
+}
+.admin-card {
+  background: #fff;
+  border-radius: var(--radius);
+  padding: 40px;
+  box-shadow: var(--shadow);
+  border: 1px solid var(--border);
+}
 </style>
