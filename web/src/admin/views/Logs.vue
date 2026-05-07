@@ -64,7 +64,6 @@ const logType = computed(() => route.params.type || '')
 const typeMap = {
   api: 'API调用',
   xuanxue: '玄学工具',
-  life: 'AI人生',
   admin: '管理操作',
 }
 

@@ -1,7 +1,7 @@
 const db = require('../models');
 const { Op } = require('sequelize');
 
-const VALID_TYPES = ['api', 'xuanxue', 'life', 'admin'];
+const VALID_TYPES = ['api', 'xuanxue', 'admin'];
 
 exports.list = async (req, res) => {
   try {

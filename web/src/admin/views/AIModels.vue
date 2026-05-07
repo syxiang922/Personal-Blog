@@ -1,0 +1,334 @@
+<template>
+  <div>
+    <h2 class="page-title">AI 模型管理</h2>
+    <div class="admin-card">
+      <div class="toolbar">
+        <span></span>
+        <el-button type="primary" @click="handleAddModel">添加模型</el-button>
+      </div>
+      <el-table :data="models" v-loading="loading" stripe>
+        <el-table-column prop="id" label="ID" width="60" />
+        <el-table-column prop="name" label="名称" width="140" />
+        <el-table-column prop="provider" label="提供商" width="100">
+          <template #default="{ row }">
+            <el-tag size="small">{{ row.provider || 'openai' }}</el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column prop="model" label="模型" width="160" />
+        <el-table-column label="Endpoint" min-width="200" show-overflow-tooltip>
+          <template #default="{ row }">
+            <code class="path-code">{{ row.endpoint }}</code>
+          </template>
+        </el-table-column>
+        <el-table-column label="API Key" width="140">
+          <template #default="{ row }">
+            <code class="key-code">{{ row.api_key_masked || '-' }}</code>
+          </template>
+        </el-table-column>
+        <el-table-column label="默认" width="70">
+          <template #default="{ row }">
+            <el-tag v-if="row.is_default" type="success" size="small">是</el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column label="状态" width="70">
+          <template #default="{ row }">
+            <el-tag :type="row.is_active ? 'success' : 'danger'" size="small">{{ row.is_active ? '启用' : '禁用' }}</el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column label="操作" width="200" fixed="right">
+          <template #default="{ row }">
+            <el-button type="primary" link size="small" @click="handleEditModel(row)">编辑</el-button>
+            <el-button type="success" link size="small" @click="handleTestModel(row)" :loading="testingId === row.id">测试</el-button>
+            <el-button type="danger" link size="small" @click="handleDeleteModel(row)">删除</el-button>
+          </template>
+        </el-table-column>
+      </el-table>
+    </div>
+
+    <h2 class="page-title" style="margin-top:32px">对外 API 密钥</h2>
+    <div class="admin-card">
+      <div class="toolbar">
+        <p class="hint-text">外部用户可通过密钥调用 AI 接口：POST /api/ai/external/chat（Header: X-API-Key）</p>
+        <el-button type="primary" @click="handleAddKey">创建密钥</el-button>
+      </div>
+      <el-table :data="apiKeys" v-loading="keysLoading" stripe>
+        <el-table-column prop="id" label="ID" width="60" />
+        <el-table-column prop="name" label="名称" width="140" />
+        <el-table-column prop="key_prefix" label="密钥前缀" width="140">
+          <template #default="{ row }">
+            <code class="key-code">{{ row.key_prefix }}</code>
+          </template>
+        </el-table-column>
+        <el-table-column label="允许模型" min-width="160">
+          <template #default="{ row }">
+            <template v-if="row.allowed_models && row.allowed_models.length">
+              <el-tag v-for="m in row.allowed_models" :key="m" size="small" class="model-tag">{{ m }}</el-tag>
+            </template>
+            <span v-else class="text-muted">全部</span>
+          </template>
+        </el-table-column>
+        <el-table-column prop="rate_limit_per_day" label="日限额" width="80" />
+        <el-table-column label="已用/总量" width="100">
+          <template #default="{ row }">{{ row.usage_count || 0 }} / {{ row.rate_limit_per_day }}</template>
+        </el-table-column>
+        <el-table-column label="过期时间" width="110">
+          <template #default="{ row }">
+            <span v-if="row.expires_at">{{ row.expires_at.slice(0, 10) }}</span>
+            <span v-else class="text-muted">永不过期</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="状态" width="70">
+          <template #default="{ row }">
+            <el-tag :type="row.is_active ? 'success' : 'danger'" size="small">{{ row.is_active ? '启用' : '禁用' }}</el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column label="操作" width="120" fixed="right">
+          <template #default="{ row }">
+            <el-button type="primary" link size="small" @click="handleEditKey(row)">编辑</el-button>
+            <el-button type="danger" link size="small" @click="handleDeleteKey(row)">删除</el-button>
+          </template>
+        </el-table-column>
+      </el-table>
+    </div>
+
+    <el-dialog v-model="modelDialogVisible" :title="modelForm.id ? '编辑模型' : '添加模型'" width="540px" destroy-on-close>
+      <el-form :model="modelForm" label-width="100px">
+        <el-form-item label="名称" required>
+          <el-input v-model="modelForm.name" placeholder="如：DeepSeek V4" />
+        </el-form-item>
+        <el-form-item label="提供商">
+          <el-select v-model="modelForm.provider" style="width:100%">
+            <el-option value="openai" label="OpenAI 兼容" />
+            <el-option value="anthropic" label="Anthropic" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="模型 ID" required>
+          <el-input v-model="modelForm.model" placeholder="如：deepseek-v4-flash" />
+        </el-form-item>
+        <el-form-item label="API 地址" required>
+          <el-input v-model="modelForm.endpoint" placeholder="https://api.deepseek.com/chat/completions" />
+        </el-form-item>
+        <el-form-item label="API Key" required>
+          <el-input v-model="modelForm.api_key" type="password" show-password :placeholder="modelForm.id ? '留空不修改' : '输入 API Key'" />
+        </el-form-item>
+        <el-form-item label="温度">
+          <el-slider v-model="modelForm.temperature" :min="0" :max="2" :step="0.1" show-input style="max-width:400px" />
+        </el-form-item>
+        <el-form-item label="最大 Token">
+          <el-input-number v-model="modelForm.max_tokens" :min="256" :max="32768" :step="256" />
+        </el-form-item>
+        <el-form-item label="设为默认">
+          <el-switch v-model="modelForm.is_default" :active-value="1" :inactive-value="0" />
+        </el-form-item>
+        <el-form-item label="启用">
+          <el-switch v-model="modelForm.is_active" :active-value="1" :inactive-value="0" />
+        </el-form-item>
+        <el-form-item label="备注">
+          <el-input v-model="modelForm.remark" type="textarea" :rows="2" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="modelDialogVisible = false">取消</el-button>
+        <el-button type="primary" @click="handleSubmitModel" :loading="submitting">确定</el-button>
+      </template>
+    </el-dialog>
+
+    <el-dialog v-model="keyDialogVisible" :title="keyForm.id ? '编辑密钥' : '创建密钥'" width="500px" destroy-on-close>
+      <el-form :model="keyForm" label-width="100px">
+        <el-form-item label="名称" required>
+          <el-input v-model="keyForm.name" placeholder="如：测试用户A" />
+        </el-form-item>
+        <el-form-item label="允许模型">
+          <el-select v-model="keyForm.allowed_models" multiple filterable allow-create placeholder="留空=全部模型" style="width:100%">
+            <el-option v-for="m in models" :key="m.model" :label="m.name + ' (' + m.model + ')'" :value="m.model" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="日限额">
+          <el-input-number v-model="keyForm.rate_limit_per_day" :min="1" :max="100000" />
+        </el-form-item>
+        <el-form-item label="过期时间">
+          <el-date-picker v-model="keyForm.expires_at" type="datetime" placeholder="留空=永不过期" style="width:100%" />
+        </el-form-item>
+        <el-form-item label="启用">
+          <el-switch v-model="keyForm.is_active" :active-value="1" :inactive-value="0" />
+        </el-form-item>
+        <el-form-item label="备注">
+          <el-input v-model="keyForm.remark" type="textarea" :rows="2" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="keyDialogVisible = false">取消</el-button>
+        <el-button type="primary" @click="handleSubmitKey" :loading="submitting">确定</el-button>
+      </template>
+    </el-dialog>
+
+    <el-dialog v-model="keyCreatedVisible" title="密钥已创建" width="460px">
+      <el-alert type="warning" :closable="false" show-icon title="请立即复制密钥，关闭后无法再次查看！">
+        <div class="created-key">{{ createdKeyPlain }}</div>
+      </el-alert>
+      <template #footer>
+        <el-button @click="keyCreatedVisible = false">我已复制</el-button>
+        <el-button type="primary" @click="copyKey">复制密钥</el-button>
+      </template>
+    </el-dialog>
+  </div>
+</template>
+
+<script setup>
+import { ref, onMounted } from 'vue'
+import { getAiModels, createAiModel, updateAiModel, deleteAiModel, testAiModel, getAiApiKeys, createAiApiKey, updateAiApiKey, deleteAiApiKey } from '../../api'
+import { ElMessage, ElMessageBox } from 'element-plus'
+
+const models = ref([])
+const loading = ref(false)
+const modelDialogVisible = ref(false)
+const modelForm = ref({})
+const submitting = ref(false)
+const testingId = ref(null)
+
+const apiKeys = ref([])
+const keysLoading = ref(false)
+const keyDialogVisible = ref(false)
+const keyForm = ref({})
+const keyCreatedVisible = ref(false)
+const createdKeyPlain = ref('')
+
+const loadModels = async () => {
+  loading.value = true
+  try {
+    const res = await getAiModels()
+    if (res.code === 200) models.value = res.data || []
+  } finally {
+    loading.value = false
+  }
+}
+
+const loadKeys = async () => {
+  keysLoading.value = true
+  try {
+    const res = await getAiApiKeys()
+    if (res.code === 200) apiKeys.value = res.data || []
+  } finally {
+    keysLoading.value = false
+  }
+}
+
+const handleAddModel = () => {
+  modelForm.value = { name: '', provider: 'openai', model: '', endpoint: '', api_key: '', temperature: 0.9, max_tokens: 2000, is_default: 0, is_active: 1, sort_order: 0, remark: '' }
+  modelDialogVisible.value = true
+}
+
+const handleEditModel = (row) => {
+  modelForm.value = { ...row, api_key: '' }
+  modelDialogVisible.value = true
+}
+
+const handleSubmitModel = async () => {
+  if (!modelForm.value.name || !modelForm.value.model || !modelForm.value.endpoint) {
+    return ElMessage.warning('请填写名称、模型ID和API地址')
+  }
+  submitting.value = true
+  try {
+    if (modelForm.value.id) {
+      await updateAiModel(modelForm.value.id, modelForm.value)
+    } else {
+      if (!modelForm.value.api_key) return ElMessage.warning('请填写 API Key')
+      await createAiModel(modelForm.value)
+    }
+    ElMessage.success('操作成功')
+    modelDialogVisible.value = false
+    loadModels()
+  } catch (e) {
+    ElMessage.error('操作失败')
+  }
+  submitting.value = false
+}
+
+const handleTestModel = async (row) => {
+  testingId.value = row.id
+  try {
+    const res = await testAiModel(row.id)
+    if (res.code === 200) {
+      ElMessage.success('连接成功！模型响应正常')
+    } else {
+      ElMessage.error(res.msg || '测试失败')
+    }
+  } catch (e) {
+    ElMessage.error('测试失败')
+  }
+  testingId.value = null
+}
+
+const handleDeleteModel = async (row) => {
+  await ElMessageBox.confirm('确定删除该模型配置？', '提示', { type: 'warning' })
+  await deleteAiModel(row.id)
+  ElMessage.success('删除成功')
+  loadModels()
+}
+
+const handleAddKey = () => {
+  keyForm.value = { name: '', allowed_models: [], rate_limit_per_day: 100, expires_at: null, is_active: 1, remark: '' }
+  keyDialogVisible.value = true
+}
+
+const handleEditKey = (row) => {
+  keyForm.value = { ...row }
+  keyDialogVisible.value = true
+}
+
+const handleSubmitKey = async () => {
+  if (!keyForm.value.name) return ElMessage.warning('请填写密钥名称')
+  submitting.value = true
+  try {
+    if (keyForm.value.id) {
+      await updateAiApiKey(keyForm.value.id, keyForm.value)
+      ElMessage.success('更新成功')
+      keyDialogVisible.value = false
+      loadKeys()
+    } else {
+      const res = await createAiApiKey(keyForm.value)
+      if (res.code === 200) {
+        createdKeyPlain.value = res.data.plain_key
+        keyCreatedVisible.value = true
+        keyDialogVisible.value = false
+        loadKeys()
+      } else {
+        ElMessage.error(res.msg || '创建失败')
+      }
+    }
+  } catch (e) {
+    ElMessage.error('操作失败')
+  }
+  submitting.value = false
+}
+
+const handleDeleteKey = async (row) => {
+  await ElMessageBox.confirm('确定删除该密钥？', '提示', { type: 'warning' })
+  await deleteAiApiKey(row.id)
+  ElMessage.success('删除成功')
+  loadKeys()
+}
+
+const copyKey = () => {
+  navigator.clipboard.writeText(createdKeyPlain.value)
+  ElMessage.success('已复制到剪贴板')
+}
+
+onMounted(() => { loadModels(); loadKeys() })
+</script>
+
+<style scoped>
+.page-title { font-size: 22px; font-weight: 700; margin-bottom: 24px; color: var(--text); }
+.admin-card { background: #fff; border-radius: var(--radius); padding: 24px; box-shadow: var(--shadow); border: 1px solid var(--border); }
+.toolbar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; }
+.text-muted { color: #9ca3af; }
+.path-code { background: #f1f5f9; padding: 2px 8px; border-radius: 4px; font-size: 12px; color: #6366f1; }
+.key-code { background: #fef3c7; padding: 2px 8px; border-radius: 4px; font-size: 12px; color: #92400e; }
+.model-tag { margin-right: 4px; margin-bottom: 2px; }
+.hint-text { color: #6b7280; font-size: 13px; margin: 0; }
+.created-key { background: #1e293b; color: #22d3ee; padding: 12px 16px; border-radius: 8px; font-family: monospace; word-break: break-all; margin-top: 8px; font-size: 14px; }
+:deep(.el-table) { border-radius: var(--radius-sm); overflow: hidden; }
+:deep(.el-table th.el-table__cell) { background: #f8fafc !important; color: var(--text) !important; font-weight: 600 !important; }
+:deep(.el-dialog) { border-radius: var(--radius) !important; }
+:deep(.el-dialog__header) { border-bottom: 1px solid var(--border); padding-bottom: 16px; margin-bottom: 16px; }
+</style>

@@ -1,10 +1,11 @@
 const router = require('express').Router();
 const calendarService = require('../services/calendarService');
 const { ipRateLimit } = require('../middleware/rateLimit');
+const { verifySign } = require('../middleware/verifySign');
 const { log } = require('../services/logService');
 const db = require('../models');
 
-router.get('/calendar', async (req, res, next) => {
+router.get('/calendar', verifySign, async (req, res, next) => {
   const startTime = Date.now();
   const originalJson = res.json.bind(res);
 

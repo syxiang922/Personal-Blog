@@ -2,6 +2,28 @@ const fetch = globalThis.fetch || require('node-fetch');
 const db = require('../models');
 
 async function getConfig() {
+  if (db.AiModel) {
+    const defaultModel = await db.AiModel.findOne({ where: { is_default: 1, is_active: 1 } });
+    if (defaultModel) {
+      return {
+        endpoint: defaultModel.endpoint,
+        apiKey: db.AiModel.decryptKey(defaultModel.api_key_encrypted),
+        model: defaultModel.model,
+        temperature: defaultModel.temperature,
+        maxTokens: defaultModel.max_tokens,
+      };
+    }
+    const anyModel = await db.AiModel.findOne({ where: { is_active: 1 }, order: [['sort_order', 'ASC']] });
+    if (anyModel) {
+      return {
+        endpoint: anyModel.endpoint,
+        apiKey: db.AiModel.decryptKey(anyModel.api_key_encrypted),
+        model: anyModel.model,
+        temperature: anyModel.temperature,
+        maxTokens: anyModel.max_tokens,
+      };
+    }
+  }
   const config = await db.SiteConfig.findOne({ where: { key: 'ai_config' } });
   if (!config || !config.value) return null;
   try {

@@ -38,6 +38,38 @@
         <pre class="code-block">{{ api.call_example }}</pre>
       </section>
 
+      <section class="section" v-if="api.need_sign">
+        <h3><span class="section-icon">🔐</span> 签名验证</h3>
+        <p>该接口已启用签名加密，调用时需在请求头中携带以下参数：</p>
+        <el-table :data="signHeaders" stripe size="small" class="params-table">
+          <el-table-column prop="name" label="请求头" width="140" />
+          <el-table-column prop="desc" label="说明" />
+        </el-table>
+        <div class="sign-algo">
+          <h4>签名算法</h4>
+          <pre class="code-block sign-code">拼接字符串 = timestamp + nonce + slug + body
+签名 = HMAC-SHA256(密钥, 拼接字符串)
+
+# Python 示例
+import hmac, hashlib, time, json, random
+
+timestamp = str(int(time.time() * 1000))
+nonce = str(random.randint(100000, 999999))
+slug = "{{ api.slug }}"
+body = json.dumps(params, separators=(',', ':'))
+raw = f"{timestamp}{nonce}{slug}{body}"
+sign = hmac.new(secret.encode(), raw.encode(), hashlib.sha256).hexdigest()
+
+headers = {
+    "X-Timestamp": timestamp,
+    "X-Nonce": nonce,
+    "X-Api-Slug": slug,
+    "X-Sign": sign
+}</pre>
+        </div>
+        <p class="sign-note">如需获取签名密钥（secret），请联系管理员。</p>
+      </section>
+
       <section class="section">
         <h3><span class="section-icon">📦</span> 返回示例</h3>
         <pre class="code-block">{{ JSON.stringify(api.response_example, null, 2) }}</pre>
@@ -82,6 +114,12 @@ const api = ref(null)
 const testParams = reactive({})
 const testResult = ref(null)
 const testing = ref(false)
+const signHeaders = [
+  { name: 'X-Timestamp', desc: '当前毫秒时间戳' },
+  { name: 'X-Nonce', desc: '随机字符串（6位以上）' },
+  { name: 'X-Api-Slug', desc: '接口标识（如：calendar）' },
+  { name: 'X-Sign', desc: 'HMAC-SHA256 签名值' },
+]
 
 async function tryApi() {
   testing.value = true
@@ -174,6 +212,10 @@ onMounted(async () => {
   box-shadow: 0 2px 8px rgba(99,102,241,0.3);
 }
 .result { max-height: 400px; overflow-y: auto; }
+.sign-algo { margin-top: 12px; }
+.sign-algo h4 { font-size: 14px; margin-bottom: 8px; color: var(--text); }
+.sign-code { font-size: 12px; line-height: 1.7; }
+.sign-note { margin-top: 8px; font-size: 13px; color: #f59e0b; font-weight: 500; }
 
 @media (max-width: 640px) {
   .detail-card { padding: 20px 16px; }

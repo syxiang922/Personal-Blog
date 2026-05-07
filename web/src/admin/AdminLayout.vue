@@ -18,22 +18,26 @@
               <el-icon><component :is="item.icon" /></el-icon>
               <span>{{ item.name }}</span>
             </template>
-            <el-menu-item v-for="child in item.children" :key="child.id" :index="child.path">
-              <span>{{ child.name }}</span>
-            </el-menu-item>
+            <template v-for="child in item.children" :key="child.id">
+              <a v-if="isExternal(child.path)" :href="child.path" target="_blank" class="sidebar-external-link">
+                <span>{{ child.name }}</span>
+                <el-icon class="link-arrow"><TopRight /></el-icon>
+              </a>
+              <el-menu-item v-else :index="child.path">
+                <span>{{ child.name }}</span>
+              </el-menu-item>
+            </template>
           </el-sub-menu>
+          <a v-else-if="isExternal(item.path)" :href="item.path" target="_blank" class="sidebar-external-link">
+            <el-icon><component :is="item.icon" /></el-icon>
+            <span>{{ item.name }}</span>
+            <el-icon class="link-arrow"><TopRight /></el-icon>
+          </a>
           <el-menu-item v-else :index="item.path">
             <el-icon><component :is="item.icon" /></el-icon>
             <span>{{ item.name }}</span>
           </el-menu-item>
         </template>
-        <a href="/hermes/" target="_blank" class="hermes-link">
-          <div class="hermes-link-inner">
-            <el-icon><Promotion /></el-icon>
-            <span>Hermes 面板</span>
-            <el-icon class="link-arrow"><TopRight /></el-icon>
-          </div>
-        </a>
       </el-menu>
     </aside>
 
@@ -67,13 +71,13 @@ import { useUserStore } from '../stores/user'
 import { getProfile, getAdminMenus } from '../api'
 import {
   Odometer, Document, Connection, ChatDotRound, Menu as MenuIcon,
-  User, TrendCharts, Setting, Monitor, SwitchButton, Fold, Expand, Promotion, TopRight,
-  Key, Avatar, Star, Compass, Sunrise, Grid, MagicStick,
+  User, TrendCharts, Setting, Monitor, SwitchButton, Fold, Expand, TopRight,
+  Key, Avatar, Star, Compass, Sunrise, Grid, MagicStick, Link as LinkIcon,
 } from '@element-plus/icons-vue'
 
 const iconMap = markRaw({
   Odometer, Document, Connection, ChatDotRound, Menu: MenuIcon,
-  User, TrendCharts, Setting, Key, Avatar, Star, Compass, Sunrise, Grid, MagicStick,
+  User, TrendCharts, Setting, Key, Avatar, Star, Compass, Sunrise, Grid, MagicStick, Link: LinkIcon,
 })
 
 const Menu = MenuIcon
@@ -86,6 +90,8 @@ const permissions = ref([])
 const menus = ref([])
 
 const activeMenu = computed(() => route.path)
+
+const isExternal = (path) => /^https?:\/\//.test(path)
 
 const visibleMenus = computed(() => {
   const filtered = menus.value.filter(item => {
@@ -306,29 +312,25 @@ onMounted(() => {
 }
 .front-link:hover { background: #f1f5f9; color: var(--primary); }
 
-.hermes-link {
-  display: block;
-  text-decoration: none;
-  margin-top: 8px;
-  padding: 0 8px;
-}
-.hermes-link-inner {
+.sidebar-external-link {
   display: flex;
   align-items: center;
-  height: 44px;
-  color: #c7d2fe;
+  gap: 8px;
+  height: 40px;
+  padding-left: 52px !important;
+  color: #a5b4fe;
+  text-decoration: none;
   border-radius: var(--radius-sm);
   transition: all 0.2s;
-  padding: 0 20px;
-  gap: 8px;
+  font-size: 14px;
+  cursor: pointer;
 }
-.hermes-link-inner:hover {
-  background: rgba(255,255,255,0.08);
-  color: #fff;
+.sidebar-external-link:hover {
+  background: rgba(255,255,255,0.05);
+  color: #e0e7ff;
 }
-.hermes-link .link-arrow {
+.sidebar-external-link .link-arrow {
   font-size: 12px;
-  margin-left: auto;
   opacity: 0.5;
 }
 

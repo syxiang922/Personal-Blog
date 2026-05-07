@@ -15,8 +15,24 @@ module.exports = (sequelize, DataTypes) => {
     is_published: { type: DataTypes.TINYINT, defaultValue: 0 },
     rate_limit: { type: DataTypes.INTEGER, defaultValue: 1000 },
     need_auth: { type: DataTypes.TINYINT, defaultValue: 1 },
+    need_sign: { type: DataTypes.TINYINT, defaultValue: 0 },
+    sign_secret: { type: DataTypes.STRING(64) },
     sort_order: { type: DataTypes.INTEGER, defaultValue: 0 },
-  }, { tableName: 'apis' });
+  }, {
+    tableName: 'apis',
+    hooks: {
+      beforeCreate: (record) => {
+        if (record.need_sign && !record.sign_secret) {
+          record.sign_secret = require('crypto').randomBytes(32).toString('hex');
+        }
+      },
+      beforeUpdate: (record) => {
+        if (record.need_sign && !record.sign_secret) {
+          record.sign_secret = require('crypto').randomBytes(32).toString('hex');
+        }
+      },
+    },
+  });
 
   Api.associate = (models) => {
     Api.hasMany(models.Comment, { foreignKey: 'target_id', scope: { target_type: 'api' } });

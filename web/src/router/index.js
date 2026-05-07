@@ -10,7 +10,6 @@ const routes = [
       { path: 'api', name: 'ApiList', component: () => import('../views/api/List.vue') },
       { path: 'api/:id', name: 'ApiDetail', component: () => import('../views/api/Detail.vue') },
       { path: 'about', name: 'About', component: () => import('../views/About.vue') },
-      { path: 'life', name: 'LifeSimulator', component: () => import('../views/life/Index.vue') },
       { path: 'login', name: 'Login', component: () => import('../views/auth/Login.vue') },
       { path: 'register', name: 'Register', component: () => import('../views/auth/Register.vue') },
     ],
@@ -35,7 +34,7 @@ const routes = [
       { path: 'meihua', name: 'AdminMeihua', component: () => import('../admin/views/Xuanxue.vue') },
       { path: 'liuyao', name: 'AdminLiuyao', component: () => import('../admin/views/Xuanxue.vue') },
       { path: 'ziwei', name: 'AdminZiwei', component: () => import('../views/ziwei/Index.vue') },
-      { path: 'life', name: 'AdminLife', component: () => import('../views/life/Index.vue') },
+      { path: 'ai-models', name: 'AdminAIModels', component: () => import('../admin/views/AIModels.vue') },
     ],
   },
 ]

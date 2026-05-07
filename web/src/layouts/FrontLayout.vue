@@ -7,9 +7,10 @@
           <span>酸奶真君的神秘小站</span>
         </router-link>
         <nav class="nav-links">
-          <router-link v-for="menu in menus" :key="menu.id" :to="menu.path" class="nav-link" exact-active-class="router-link-exact-active">
-            {{ menu.name }}
-          </router-link>
+          <template v-for="menu in menus" :key="menu.id">
+            <a v-if="isExternal(menu.path)" :href="menu.path" target="_blank" rel="noopener" class="nav-link">{{ menu.name }}</a>
+            <router-link v-else :to="menu.path" class="nav-link" exact-active-class="router-link-exact-active">{{ menu.name }}</router-link>
+          </template>
         </nav>
         <div class="mobile-menu-btn" @click="menuOpen = !menuOpen">
           <el-icon :size="24"><Menu /></el-icon>
@@ -49,9 +50,10 @@
         <el-icon class="mobile-menu-close" @click="menuOpen = false"><Close /></el-icon>
       </div>
       <nav class="mobile-menu-links">
-        <router-link v-for="menu in menus" :key="menu.id" :to="menu.path" class="mobile-menu-link" @click="menuOpen = false">
-          {{ menu.name }}
-        </router-link>
+        <template v-for="menu in menus" :key="menu.id">
+          <a v-if="isExternal(menu.path)" :href="menu.path" target="_blank" rel="noopener" class="mobile-menu-link">{{ menu.name }}</a>
+          <router-link v-else :to="menu.path" class="mobile-menu-link" @click="menuOpen = false">{{ menu.name }}</router-link>
+        </template>
         <router-link v-if="user && (user.role?.name === 'super_admin' || user.role === 'admin' || user.permissions?.length > 0)" to="/admin" class="mobile-menu-link" @click="menuOpen = false">
           后台管理
         </router-link>
@@ -71,10 +73,10 @@
         </template>
       </div>
     </div>
-    <main class="main-content" :class="{ 'no-footer': isLifePage }">
+    <main class="main-content">
       <router-view />
     </main>
-    <footer class="footer" v-if="!isLifePage">
+    <footer class="footer">
       <div class="container footer-inner">
         <div class="footer-brand">
           <span class="footer-logo">✦ 酸奶真君的神秘小站</span>
@@ -110,7 +112,8 @@ const { user } = storeToRefs(userStore)
 const menus = ref([])
 const menuOpen = ref(false)
 
-const isLifePage = computed(() => route.path === '/life')
+const isExternal = (path) => /^https?:\/\//.test(path)
+
 
 onMounted(async () => {
   const res = await getMenus({ type: 'front' })
@@ -220,9 +223,6 @@ const handleCommand = (cmd) => {
   flex: 1;
   padding: 32px 0;
   background: var(--bg);
-}
-.main-content.no-footer {
-  padding: 0;
 }
 .footer {
   background: linear-gradient(135deg, #1e293b 0%, #0f172a 100%);
