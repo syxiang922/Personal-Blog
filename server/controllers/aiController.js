@@ -77,10 +77,11 @@ exports.test = async (req, res) => {
     if (!model) return res.json({ code: 404, msg: '模型不存在' });
     const apiKey = db.AiModel.decryptKey(model.api_key_encrypted);
     const fetch = globalThis.fetch || require('node-fetch');
-    const isAnthropic = model.endpoint.includes('/anthropic');
+    const isAnthropic = model.provider === 'anthropic' || model.endpoint.includes('/anthropic');
+    const url = db.AiModel.resolveEndpoint(model.endpoint, model.provider);
     let resp;
     if (isAnthropic) {
-      resp = await fetch(model.endpoint.replace(/\/$/, '') + '/v1/messages', {
+      resp = await fetch(url, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -95,7 +96,7 @@ exports.test = async (req, res) => {
         signal: AbortSignal.timeout(15000),
       });
     } else {
-      resp = await fetch(model.endpoint, {
+      resp = await fetch(url, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',

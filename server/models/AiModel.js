@@ -18,6 +18,17 @@ module.exports = (sequelize, DataTypes) => {
     tableName: 'ai_models',
   });
 
+  AiModel.resolveEndpoint = (endpoint, provider) => {
+    const isAnthropic = provider === 'anthropic' || endpoint.includes('/anthropic');
+    if (isAnthropic && !endpoint.includes('/v1/messages')) {
+      return endpoint.replace(/\/$/, '') + '/v1/messages';
+    }
+    if (!isAnthropic && !endpoint.includes('/chat/completions')) {
+      return endpoint.replace(/\/$/, '') + '/chat/completions';
+    }
+    return endpoint;
+  };
+
   AiModel.decryptKey = function(encrypted) {
     if (!encrypted) return '';
     try {
@@ -27,7 +38,7 @@ module.exports = (sequelize, DataTypes) => {
       const iv = Buffer.from(ivHex, 'hex');
       const encBuf = Buffer.from(encryptedHex, 'hex');
       const decipher = crypto.createDecipheriv('aes-256-cbc', key, iv);
-      return decipher.update(encBuf) + decipher.final('utf8');
+      return Buffer.concat([decipher.update(encBuf), decipher.final()]).toString('utf8');
     } catch {
       return encrypted;
     }
@@ -39,7 +50,7 @@ module.exports = (sequelize, DataTypes) => {
     const key = crypto.scryptSync(secret, 'nayuyu-salt', 32);
     const iv = crypto.randomBytes(16);
     const cipher = crypto.createCipheriv('aes-256-cbc', key, iv);
-    const encrypted = cipher.update(plainKey, 'utf8') + cipher.final('hex');
+    const encrypted = Buffer.concat([cipher.update(plainKey, 'utf8'), cipher.final()]).toString('hex');
     return iv.toString('hex') + ':' + encrypted;
   };
 

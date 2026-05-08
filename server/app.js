@@ -11,7 +11,7 @@ const app = express();
 
 app.set('trust proxy', 1);
 app.use(cors({ origin: true, credentials: true }));
-app.use(express.json());
+app.use(express.json({ verify: (req, res, buf) => { req._rawBody = buf.toString(); } }));
 app.use(express.urlencoded({ extended: true }));
 app.use(cookieParser());
 app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
@@ -32,6 +32,9 @@ app.use('/api/ai', require('./routes/ai'));
 
 app.use((err, req, res, next) => {
   console.error(err.stack);
+  if (err.type === 'entity.parse.failed') {
+    return res.status(400).json({ code: 400, msg: '请求体不是合法的 JSON' });
+  }
   res.status(500).json({ code: 500, msg: '服务器错误' });
 });
 
@@ -143,6 +146,7 @@ console.log('数据库同步完成');
               { name: 'API调用', path: '/admin/logs/api', icon: 'Connection', sort_order: 51, type: 'admin', permission: 'log', parent_id: logSO },
               { name: '玄学工具', path: '/admin/logs/xuanxue', icon: 'Star', sort_order: 52, type: 'admin', permission: 'log', parent_id: logSO },
               { name: '管理操作', path: '/admin/logs/admin', icon: 'Setting', sort_order: 54, type: 'admin', permission: 'log', parent_id: logSO },
+              { name: '通用日志', path: '/admin/logs/external', icon: 'Document', sort_order: 55, type: 'admin', permission: 'log', parent_id: logSO },
             ]);
           }
         } else {
@@ -153,7 +157,16 @@ console.log('数据库同步完成');
             { name: 'API调用', path: '/admin/logs/api', icon: 'Connection', sort_order: 51, type: 'admin', permission: 'log', parent_id: so },
             { name: '玄学工具', path: '/admin/logs/xuanxue', icon: 'Star', sort_order: 52, type: 'admin', permission: 'log', parent_id: so },
             { name: '管理操作', path: '/admin/logs/admin', icon: 'Setting', sort_order: 54, type: 'admin', permission: 'log', parent_id: so },
+            { name: '通用日志', path: '/admin/logs/external', icon: 'Document', sort_order: 55, type: 'admin', permission: 'log', parent_id: so },
           ]);
+        }
+      }
+
+      const extLogMenu = await db.Menu.findOne({ where: { path: '/admin/logs/external', type: 'admin' } });
+      if (!extLogMenu) {
+        const logGroup2 = await db.Menu.findOne({ where: { name: '日志管理', type: 'admin', is_group: 1 } });
+        if (logGroup2) {
+          await db.Menu.create({ name: '通用日志', path: '/admin/logs/external', icon: 'Document', sort_order: 55, type: 'admin', permission: 'log', parent_id: logGroup2.sort_order });
         }
       }
 
@@ -209,6 +222,27 @@ console.log('数据库同步完成');
         ],
         response_example: { code: 200, data: { message: '示例数据' } },
         is_active: 1, is_published: 1, rate_limit: 1000, need_auth: 0, sort_order: 1,
+      });
+    }
+
+    const logApiCount = await db.Api.count({ where: { slug: 'log' } });
+    if (logApiCount === 0) {
+      await db.Api.create({
+        name: '通用日志', slug: 'log',
+        description: '通用日志接收接口，外部系统可通过此接口上报日志。',
+        call_example: 'POST /api/service/log  Body: { source, level, message, data }',
+        purchase_info: '免费接口，需签名验证。',
+        update_log: 'v1.0.0 - 初始版本',
+        method: 'POST', endpoint: '/api/service/log',
+        params_info: [
+          { name: 'source', type: 'string', required: true, desc: '来源系统标识' },
+          { name: 'level', type: 'string', required: false, desc: '日志级别: debug/info/warn/error，默认 info' },
+          { name: 'message', type: 'string', required: true, desc: '日志内容' },
+          { name: 'data', type: 'object', required: false, desc: '附加数据（JSON）' },
+          { name: 'timestamp', type: 'string', required: false, desc: '事件时间戳，不传则用服务器时间' },
+        ],
+        response_example: { code: 200, msg: 'ok' },
+        is_active: 1, is_published: 1, rate_limit: 10000, need_auth: 0, need_sign: 1, sort_order: 2,
       });
     }
 

@@ -229,15 +229,20 @@ const handleSubmitModel = async () => {
   }
   submitting.value = true
   try {
+    let res
     if (modelForm.value.id) {
-      await updateAiModel(modelForm.value.id, modelForm.value)
+      res = await updateAiModel(modelForm.value.id, modelForm.value)
     } else {
-      if (!modelForm.value.api_key) return ElMessage.warning('请填写 API Key')
-      await createAiModel(modelForm.value)
+      if (!modelForm.value.api_key) { submitting.value = false; return ElMessage.warning('请填写 API Key') }
+      res = await createAiModel(modelForm.value)
+    }
+    if (res.code !== 200) {
+      submitting.value = false
+      return ElMessage.error(res.msg || '操作失败')
     }
     ElMessage.success('操作成功')
     modelDialogVisible.value = false
-    loadModels()
+    await loadModels()
   } catch (e) {
     ElMessage.error('操作失败')
   }
@@ -281,20 +286,18 @@ const handleSubmitKey = async () => {
   submitting.value = true
   try {
     if (keyForm.value.id) {
-      await updateAiApiKey(keyForm.value.id, keyForm.value)
+      const res = await updateAiApiKey(keyForm.value.id, keyForm.value)
+      if (res.code !== 200) { submitting.value = false; return ElMessage.error(res.msg || '更新失败') }
       ElMessage.success('更新成功')
       keyDialogVisible.value = false
-      loadKeys()
+      await loadKeys()
     } else {
       const res = await createAiApiKey(keyForm.value)
-      if (res.code === 200) {
-        createdKeyPlain.value = res.data.plain_key
-        keyCreatedVisible.value = true
-        keyDialogVisible.value = false
-        loadKeys()
-      } else {
-        ElMessage.error(res.msg || '创建失败')
-      }
+      if (res.code !== 200) { submitting.value = false; return ElMessage.error(res.msg || '创建失败') }
+      createdKeyPlain.value = res.data.plain_key
+      keyCreatedVisible.value = true
+      keyDialogVisible.value = false
+      await loadKeys()
     }
   } catch (e) {
     ElMessage.error('操作失败')

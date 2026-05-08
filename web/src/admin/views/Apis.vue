@@ -26,6 +26,11 @@
             <el-tag :type="row.is_active ? 'success' : 'info'" size="small">{{ row.is_active ? '启用' : '禁用' }}</el-tag>
           </template>
         </el-table-column>
+        <el-table-column label="对外显示" width="90">
+          <template #default="{ row }">
+            <el-tag :type="row.is_published ? 'success' : 'info'" size="small">{{ row.is_published ? '显示' : '隐藏' }}</el-tag>
+          </template>
+        </el-table-column>
         <el-table-column label="操作" width="240" fixed="right">
           <template #default="{ row }">
             <el-button type="primary" link size="small" @click="handleEdit(row)">编辑</el-button>
@@ -77,8 +82,8 @@
         <el-form-item label="日限额">
           <el-input-number v-model="form.rate_limit" :min="1" :max="100000" />
         </el-form-item>
-        <el-form-item label="发布">
-          <el-switch v-model="form.is_published" :active-value="1" :inactive-value="0" />
+        <el-form-item label="对外显示">
+          <el-switch v-model="form.is_published" :active-value="1" :inactive-value="0" active-text="前台可见" inactive-text="前台隐藏" />
         </el-form-item>
       </el-form>
       <template #footer>

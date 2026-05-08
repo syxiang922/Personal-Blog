@@ -72,12 +72,12 @@ import { getProfile, getAdminMenus } from '../api'
 import {
   Odometer, Document, Connection, ChatDotRound, Menu as MenuIcon,
   User, TrendCharts, Setting, Monitor, SwitchButton, Fold, Expand, TopRight,
-  Key, Avatar, Star, Compass, Sunrise, Grid, MagicStick, Link as LinkIcon,
+  Key, Avatar, Star, Compass, Sunrise, Grid, MagicStick, Link as LinkIcon, Cpu,
 } from '@element-plus/icons-vue'
 
 const iconMap = markRaw({
   Odometer, Document, Connection, ChatDotRound, Menu: MenuIcon,
-  User, TrendCharts, Setting, Key, Avatar, Star, Compass, Sunrise, Grid, MagicStick, Link: LinkIcon,
+  User, TrendCharts, Setting, Key, Avatar, Star, Compass, Sunrise, Grid, MagicStick, Link: LinkIcon, Cpu,
 })
 
 const Menu = MenuIcon
@@ -128,16 +128,6 @@ const visibleMenus = computed(() => {
 })
 
 const loadPermissions = async () => {
-  const stored = localStorage.getItem('user')
-  if (stored) {
-    try {
-      const user = JSON.parse(stored)
-      if (user.permissions) {
-        permissions.value = user.permissions
-        return
-      }
-    } catch {}
-  }
   try {
     const res = await getProfile()
     if (res.code === 200) {
@@ -146,7 +136,15 @@ const loadPermissions = async () => {
       user.permissions = res.data.permissions
       localStorage.setItem('user', JSON.stringify(user))
     }
-  } catch {}
+  } catch {
+    const stored = localStorage.getItem('user')
+    if (stored) {
+      try {
+        const user = JSON.parse(stored)
+        if (user.permissions) permissions.value = user.permissions
+      } catch {}
+    }
+  }
 }
 
 const loadMenus = async () => {
