@@ -38,8 +38,10 @@
 </template>
 
 <script setup>
-import { ref, computed, nextTick } from 'vue'
+import { ref, computed, nextTick, onMounted } from 'vue'
 import { useRoute } from 'vue-router'
+import { ElMessage } from 'element-plus'
+import { getAiApiKeys } from '../../api'
 
 const route = useRoute()
 
@@ -77,6 +79,9 @@ const messages = ref([])
 const inputText = ref('')
 const sending = ref(false)
 const chatMessages = ref(null)
+const externalApiKey = ref('')
+const XUANXUE_MODEL = 'deepseek-v4-flash'
+const XUANXUE_API_KEY_NAME = '玄学世界'
 
 const renderMd = (text) => {
   if (!text) return ''
@@ -101,9 +106,28 @@ const scrollToBottom = async () => {
   }
 }
 
+const loadExternalApiKey = async () => {
+  try {
+    const res = await getAiApiKeys()
+    if (res.code !== 200) return
+    const matched = (res.data || []).find(item =>
+      item.name === XUANXUE_API_KEY_NAME &&
+      item.is_active &&
+      item.plain_key_available &&
+      item.plain_key &&
+      (!item.allowed_models || !item.allowed_models.length || item.allowed_models.includes(XUANXUE_MODEL))
+    )
+    externalApiKey.value = matched?.plain_key || ''
+  } catch {}
+}
+
 const sendMsg = async () => {
   const text = inputText.value.trim()
   if (!text || sending.value) return
+  if (!externalApiKey.value) {
+    ElMessage.error(`未找到名为“${XUANXUE_API_KEY_NAME}”且允许 ${XUANXUE_MODEL} 的启用对外 API 密钥`)
+    return
+  }
   messages.value.push({ role: 'user', content: text })
   inputText.value = ''
   scrollToBottom()
@@ -114,14 +138,14 @@ const sendMsg = async () => {
   scrollToBottom()
 
   try {
-    const token = localStorage.getItem('token')
     const res = await fetch('/api/ai/external/chat', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        ...(token ? { 'Authorization': `Bearer ${token}` } : {}),
+        'X-API-Key': externalApiKey.value,
       },
       body: JSON.stringify({
+        model: XUANXUE_MODEL,
         messages: messages.value.filter(m => !m.loading).map(m => ({ role: m.role, content: m.content })),
         context_type: typeKey.value,
         stream: true,
@@ -203,6 +227,8 @@ const sendMsg = async () => {
     scrollToBottom()
   }
 }
+
+onMounted(loadExternalApiKey)
 </script>
 
 <style scoped lang="scss">

@@ -426,7 +426,7 @@ exports.getHistory = async (req, res) => {
 exports.getHistoryDetail = async (req, res) => {
   try {
     const { id } = req.params;
-    const history = await db.BaziHistory.findByPk(id);
+    const history = await db.BaziHistory.findOne({ where: { id, user_id: req.user.id } });
     if (!history) return res.json({ code: 404, msg: '记录不存在' });
     res.json({
       code: 200,
@@ -450,8 +450,7 @@ exports.getHistoryDetail = async (req, res) => {
 exports.deleteHistory = async (req, res) => {
   try {
     const { id } = req.params;
-    const where = { id };
-    if (req.user) where.user_id = req.user.id;
+    const where = { id, user_id: req.user.id };
     const result = await db.BaziHistory.destroy({ where });
     if (!result) return res.json({ code: 404, msg: '记录不存在' });
     await log('xuanxue', `删除八字记录ID:${id}`, { req });

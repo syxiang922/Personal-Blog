@@ -68,7 +68,7 @@
 import { ref, computed, onMounted, markRaw } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { useUserStore } from '../stores/user'
-import { getProfile, getAdminMenus } from '../api'
+import { getProfile, getAdminNavMenus } from '../api'
 import {
   Odometer, Document, Connection, ChatDotRound, Menu as MenuIcon,
   User, TrendCharts, Setting, Monitor, SwitchButton, Fold, Expand, TopRight,
@@ -149,8 +149,9 @@ const loadPermissions = async () => {
 
 const loadMenus = async () => {
   try {
-    const res = await getAdminMenus({ type: 'admin' })
+    const res = await getAdminNavMenus()
     if (res.code === 200) {
+      if (res.permissions?.length) permissions.value = res.permissions
       menus.value = (res.data || []).map(item => ({
         ...item,
         icon: markRaw(iconMap[item.icon] || item.icon),

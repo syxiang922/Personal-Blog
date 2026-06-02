@@ -1,5 +1,25 @@
 import { createRouter, createWebHistory } from 'vue-router'
 
+const adminChildren = [
+  { path: '', name: 'AdminDashboard', component: () => import('../admin/views/Dashboard.vue'), meta: { permission: 'dashboard' } },
+  { path: 'articles', name: 'AdminArticles', component: () => import('../admin/views/Articles.vue'), meta: { permission: 'article' } },
+  { path: 'apis', name: 'AdminApis', component: () => import('../admin/views/Apis.vue'), meta: { permission: 'api' } },
+  { path: 'comments', name: 'AdminComments', component: () => import('../admin/views/Comments.vue'), meta: { permission: 'comment' } },
+  { path: 'menus', name: 'AdminMenus', component: () => import('../admin/views/Menus.vue'), meta: { permission: 'menu' } },
+  { path: 'members', name: 'AdminMembers', component: () => import('../admin/views/Members.vue'), meta: { permission: 'member' } },
+  { path: 'logs', name: 'AdminLogs', component: () => import('../admin/views/Logs.vue'), meta: { permission: 'log' } },
+  { path: 'logs/:type', name: 'AdminLogsByType', component: () => import('../admin/views/Logs.vue'), meta: { permission: 'log' } },
+  { path: 'config', name: 'AdminConfig', component: () => import('../admin/views/Config.vue'), meta: { permission: 'config' } },
+  { path: 'accounts', name: 'AdminAccounts', component: () => import('../admin/views/Accounts.vue'), meta: { permission: 'account' } },
+  { path: 'roles', name: 'AdminRoles', component: () => import('../admin/views/Roles.vue'), meta: { permission: 'role' } },
+  { path: 'bazi', name: 'AdminBazi', component: () => import('../admin/views/Bazi.vue'), meta: { permission: 'bazi' } },
+  { path: 'meihua', name: 'AdminMeihua', component: () => import('../admin/views/Xuanxue.vue'), meta: { permission: 'meihua' } },
+  { path: 'liuyao', name: 'AdminLiuyao', component: () => import('../admin/views/Xuanxue.vue'), meta: { permission: 'liuyao' } },
+  { path: 'ziwei', name: 'AdminZiwei', component: () => import('../views/ziwei/Index.vue'), meta: { permission: 'ziwei' } },
+  { path: 'ai-models', name: 'AdminAIModels', component: () => import('../admin/views/AIModels.vue'), meta: { permission: 'ai_model' } },
+  { path: 'skills', name: 'AdminSkills', component: () => import('../admin/views/Skills.vue'), meta: { permission: 'skill' } },
+]
+
 const routes = [
   {
     path: '/',
@@ -18,25 +38,7 @@ const routes = [
     path: '/admin',
     component: () => import('../admin/AdminLayout.vue'),
     meta: { requiresAuth: true, requiresAdmin: true },
-    children: [
-      { path: '', name: 'AdminDashboard', component: () => import('../admin/views/Dashboard.vue') },
-      { path: 'articles', name: 'AdminArticles', component: () => import('../admin/views/Articles.vue') },
-      { path: 'apis', name: 'AdminApis', component: () => import('../admin/views/Apis.vue') },
-      { path: 'comments', name: 'AdminComments', component: () => import('../admin/views/Comments.vue') },
-      { path: 'menus', name: 'AdminMenus', component: () => import('../admin/views/Menus.vue') },
-      { path: 'members', name: 'AdminMembers', component: () => import('../admin/views/Members.vue') },
-      { path: 'logs', name: 'AdminLogs', component: () => import('../admin/views/Logs.vue') },
-      { path: 'logs/:type', name: 'AdminLogsByType', component: () => import('../admin/views/Logs.vue') },
-      { path: 'config', name: 'AdminConfig', component: () => import('../admin/views/Config.vue') },
-      { path: 'accounts', name: 'AdminAccounts', component: () => import('../admin/views/Accounts.vue') },
-      { path: 'roles', name: 'AdminRoles', component: () => import('../admin/views/Roles.vue') },
-      { path: 'bazi', name: 'AdminBazi', component: () => import('../admin/views/Bazi.vue') },
-      { path: 'meihua', name: 'AdminMeihua', component: () => import('../admin/views/Xuanxue.vue') },
-      { path: 'liuyao', name: 'AdminLiuyao', component: () => import('../admin/views/Xuanxue.vue') },
-      { path: 'ziwei', name: 'AdminZiwei', component: () => import('../views/ziwei/Index.vue') },
-      { path: 'ai-models', name: 'AdminAIModels', component: () => import('../admin/views/AIModels.vue') },
-      { path: 'skills', name: 'AdminSkills', component: () => import('../admin/views/Skills.vue') },
-    ],
+    children: adminChildren,
   },
 ]
 
@@ -46,16 +48,47 @@ const router = createRouter({
   scrollBehavior: () => ({ top: 0 }),
 })
 
+const isAdminUser = user => !!(user?.role?.name || user?.role_id || user?.permissions?.length)
+
+const normalizeAdminPath = childPath => (childPath ? `/admin/${childPath}` : '/admin')
+
+const getFirstAllowedAdminPath = permissions => {
+  const allowed = adminChildren.find(route => {
+    const permission = route.meta?.permission
+    return !permission || permissions.includes(permission)
+  })
+  return allowed ? normalizeAdminPath(allowed.path) : '/'
+}
+
 router.beforeEach((to, from, next) => {
   const token = localStorage.getItem('token')
-  if (to.matched.some(r => r.meta.requiresAuth) && !token) {
+  const user = JSON.parse(localStorage.getItem('user') || 'null')
+  const permissions = user?.role?.name === 'super_admin'
+    ? ['dashboard', 'article', 'api', 'comment', 'menu', 'member', 'log', 'config', 'account', 'role', 'xuanxue', 'bazi', 'meihua', 'liuyao', 'ziwei', 'ai_model', 'skill']
+    : (user?.permissions || [])
+
+  if (to.matched.some(route => route.meta.requiresAuth) && !token) {
     return next('/login')
   }
-  if (to.matched.some(r => r.meta.requiresAdmin)) {
-    const user = JSON.parse(localStorage.getItem('user') || '{}')
-    if (user.role?.name === 'super_admin' || user.permissions?.length > 0) return next()
-    if (user.role !== 'admin' && !user.role?.name) return next('/')
+
+  if (to.matched.some(route => route.meta.requiresAdmin)) {
+    if (!isAdminUser(user)) {
+      return next('/')
+    }
+
+    if (to.path === '/admin' || to.path === '/admin/') {
+      return next(getFirstAllowedAdminPath(permissions))
+    }
+
+    const requiredPermission = to.matched
+      .map(route => route.meta?.permission)
+      .find(Boolean)
+
+    if (requiredPermission && !permissions.includes(requiredPermission) && user?.role?.name !== 'super_admin') {
+      return next(getFirstAllowedAdminPath(permissions))
+    }
   }
+
   next()
 })
 

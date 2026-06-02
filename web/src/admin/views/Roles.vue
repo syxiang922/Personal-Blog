@@ -6,6 +6,7 @@
         <el-button type="primary" @click="handleAdd">新增角色</el-button>
         <span></span>
       </div>
+
       <el-table :data="list" v-loading="loading" stripe>
         <el-table-column prop="id" label="ID" width="70" />
         <el-table-column prop="name" label="角色标识" width="140" />
@@ -19,22 +20,41 @@
         </el-table-column>
         <el-table-column prop="status" label="状态" width="80">
           <template #default="{ row }">
-            <el-tag :type="row.status ? 'success' : 'danger'" size="small">{{ row.status ? '启用' : '禁用' }}</el-tag>
+            <el-tag :type="row.status ? 'success' : 'danger'" size="small">
+              {{ row.status ? '启用' : '禁用' }}
+            </el-tag>
           </template>
         </el-table-column>
         <el-table-column label="操作" width="160" fixed="right">
           <template #default="{ row }">
             <el-button type="primary" link size="small" @click="handleEdit(row)">编辑</el-button>
-            <el-button type="danger" link size="small" @click="handleDelete(row)" :disabled="row.name === 'super_admin'">删除</el-button>
+            <el-button
+              type="danger"
+              link
+              size="small"
+              @click="handleDelete(row)"
+              :disabled="row.name === 'super_admin'"
+            >
+              删除
+            </el-button>
           </template>
         </el-table-column>
       </el-table>
     </div>
 
-    <el-dialog v-model="dialogVisible" :title="form.id ? '编辑角色' : '新增角色'" width="560px" destroy-on-close>
+    <el-dialog
+      v-model="dialogVisible"
+      :title="form.id ? '编辑角色' : '新增角色'"
+      width="560px"
+      destroy-on-close
+    >
       <el-form :model="form" label-width="80px">
         <el-form-item label="标识" required>
-          <el-input v-model="form.name" placeholder="英文标识，如 editor" :disabled="form.name === 'super_admin'" />
+          <el-input
+            v-model="form.name"
+            placeholder="英文标识，如 editor"
+            :disabled="form.name === 'super_admin'"
+          />
         </el-form-item>
         <el-form-item label="名称" required>
           <el-input v-model="form.display_name" placeholder="如：编辑" />
@@ -45,23 +65,35 @@
         <el-form-item label="权限">
           <div class="perm-tree-wrap">
             <div class="perm-tree-header">
-              <el-checkbox v-model="checkAll" :indeterminate="indeterminate" @change="handleCheckAll">全选</el-checkbox>
+              <el-checkbox
+                v-model="checkAll"
+                :indeterminate="indeterminate"
+                @change="handleCheckAll"
+              >
+                全选
+              </el-checkbox>
             </div>
             <el-tree
               ref="treeRef"
               :data="permTree"
               show-checkbox
-              node-key="value"
-              :default-checked-keys="form.permissions"
+              node-key="key"
               :props="{ children: 'children', label: 'label' }"
               @check="onTreeCheck"
             />
           </div>
         </el-form-item>
         <el-form-item label="状态">
-          <el-switch v-model="form.status" :active-value="1" :inactive-value="0" active-text="启用" inactive-text="禁用" />
+          <el-switch
+            v-model="form.status"
+            :active-value="1"
+            :inactive-value="0"
+            active-text="启用"
+            inactive-text="禁用"
+          />
         </el-form-item>
       </el-form>
+
       <template #footer>
         <el-button @click="dialogVisible = false">取消</el-button>
         <el-button type="primary" @click="handleSubmit" :loading="submitting">确定</el-button>
@@ -71,44 +103,61 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, nextTick } from 'vue'
+import { ref, onMounted, nextTick } from 'vue'
 import { getRoles, createRole, updateRole, deleteRole, getAdminMenus } from '../../api'
 import { ElMessage, ElMessageBox } from 'element-plus'
 
 const permTree = ref([])
 const allLeafKeys = ref([])
+const permissionLeafMap = ref({})
 const treeRef = ref(null)
 
-const buildPermTree = (menus) => {
-  const groups = menus.filter(m => m.is_group && m.parent_id === 0)
-  const items = menus.filter(m => !m.is_group && m.parent_id === 0 && m.permission)
-  const children = menus.filter(m => !m.is_group && m.parent_id > 0 && m.permission)
+const list = ref([])
+const loading = ref(false)
+const dialogVisible = ref(false)
+const submitting = ref(false)
+const form = ref({})
+
+const checkAll = ref(false)
+const indeterminate = ref(false)
+
+const buildPermTree = menus => {
+  const groups = menus.filter(menu => menu.is_group && menu.parent_id === 0)
+  const items = menus.filter(menu => !menu.is_group && menu.parent_id === 0 && menu.permission)
+  const children = menus.filter(menu => !menu.is_group && menu.parent_id > 0 && menu.permission)
 
   const tree = []
+  const leafKeys = []
+  const leafMap = {}
 
-  for (const g of groups) {
+  const registerLeaf = (menu, label = menu.name) => {
+    const key = `menu_${menu.id}`
+    leafKeys.push(key)
+    if (!leafMap[menu.permission]) leafMap[menu.permission] = []
+    leafMap[menu.permission].push(key)
+    return { key, permission: menu.permission, label }
+  }
+
+  for (const group of groups) {
     const groupChildren = children
-      .filter(c => c.parent_id === g.sort_order)
-      .map(c => ({ value: c.permission, label: c.name }))
+      .filter(child => child.parent_id === group.sort_order)
+      .map(child => registerLeaf(child))
+
     if (groupChildren.length > 0) {
-      tree.push({ value: `__group_${g.id}`, label: g.name, children: groupChildren })
+      tree.push({
+        key: `group_${group.id}`,
+        label: group.name,
+        children: groupChildren,
+      })
     }
   }
 
   for (const item of items) {
-    tree.push({ value: item.permission, label: item.name })
+    tree.push(registerLeaf(item))
   }
 
-  const leaves = []
-  const walk = (nodes) => {
-    for (const n of nodes) {
-      if (n.children) walk(n.children)
-      else leaves.push(n.value)
-    }
-  }
-  walk(tree)
-  allLeafKeys.value = leaves
-
+  allLeafKeys.value = leafKeys
+  permissionLeafMap.value = leafMap
   return tree
 }
 
@@ -121,46 +170,38 @@ const loadPermissions = async () => {
   } catch {}
 }
 
-const list = ref([])
-const loading = ref(false)
-const dialogVisible = ref(false)
-const submitting = ref(false)
-const form = ref({})
-
-const checkAll = ref(false)
-const indeterminate = ref(false)
-
-const handleCheckAll = (val) => {
+const updateCheckState = () => {
   if (!treeRef.value) return
-  if (val) {
-    const allKeys = []
-    const walk = (nodes) => {
-      for (const n of nodes) {
-        if (n.children) {
-          walk(n.children)
-        } else {
-          allKeys.push(n.value)
-        }
-      }
-    }
-    walk(permTree.value)
-    treeRef.value.setCheckedKeys(allKeys)
-  } else {
-    treeRef.value.setCheckedKeys([])
-  }
+  const checked = treeRef.value.getCheckedKeys().filter(key => key.startsWith('menu_'))
+  const total = allLeafKeys.value.length
+  checkAll.value = total > 0 && checked.length === total
+  indeterminate.value = checked.length > 0 && checked.length < total
+}
+
+const permissionsToTreeKeys = (permissions = []) => {
+  const keys = new Set()
+  permissions.forEach(permission => {
+    ;(permissionLeafMap.value[permission] || []).forEach(key => keys.add(key))
+  })
+  return Array.from(keys)
+}
+
+const getSelectedPermissions = () => {
+  if (!treeRef.value) return []
+  const checkedKeys = new Set(treeRef.value.getCheckedKeys().filter(key => key.startsWith('menu_')))
+  return Object.entries(permissionLeafMap.value)
+    .filter(([, keys]) => keys.some(key => checkedKeys.has(key)))
+    .map(([permission]) => permission)
+}
+
+const handleCheckAll = checked => {
+  if (!treeRef.value) return
+  treeRef.value.setCheckedKeys(checked ? allLeafKeys.value : [])
   updateCheckState()
 }
 
 const onTreeCheck = () => {
   updateCheckState()
-}
-
-const updateCheckState = () => {
-  if (!treeRef.value) return
-  const checked = treeRef.value.getCheckedKeys().filter(k => !k.startsWith('__'))
-  const total = allLeafKeys.value.length
-  checkAll.value = checked.length === total
-  indeterminate.value = checked.length > 0 && checked.length < total
 }
 
 const loadData = async () => {
@@ -173,40 +214,43 @@ const loadData = async () => {
   }
 }
 
-const handleAdd = () => {
-  form.value = { name: '', display_name: '', description: '', permissions: [], status: 1, sort_order: 0 }
+const handleAdd = async () => {
+  form.value = {
+    name: '',
+    display_name: '',
+    description: '',
+    permissions: [],
+    status: 1,
+    sort_order: 0,
+  }
   checkAll.value = false
   indeterminate.value = false
   dialogVisible.value = true
-  nextTick(() => { if (treeRef.value) treeRef.value.setCheckedKeys([]) })
+  await nextTick()
+  treeRef.value?.setCheckedKeys([])
 }
 
-const handleEdit = (row) => {
+const handleEdit = async row => {
   form.value = { ...row, permissions: [...(row.permissions || [])] }
   dialogVisible.value = true
-  setTimeout(() => {
-    if (treeRef.value && form.value.permissions) {
-      treeRef.value.setCheckedKeys(form.value.permissions)
-      updateCheckState()
-    }
-  }, 100)
+  await nextTick()
+  treeRef.value?.setCheckedKeys(permissionsToTreeKeys(form.value.permissions))
+  updateCheckState()
 }
 
 const handleSubmit = async () => {
   if (!form.value.name || !form.value.display_name) {
     return ElMessage.warning('请填写角色标识和名称')
   }
-  const checkedKeys = treeRef.value ? treeRef.value.getCheckedKeys().filter(k => !k.startsWith('__')) : []
-  form.value.permissions = checkedKeys
 
+  form.value.permissions = getSelectedPermissions()
   submitting.value = true
+
   try {
-    let res
-    if (form.value.id) {
-      res = await updateRole(form.value.id, form.value)
-    } else {
-      res = await createRole(form.value)
-    }
+    const res = form.value.id
+      ? await updateRole(form.value.id, form.value)
+      : await createRole(form.value)
+
     if (res.code === 200) {
       ElMessage.success('操作成功')
       dialogVisible.value = false
@@ -214,13 +258,14 @@ const handleSubmit = async () => {
     } else {
       ElMessage.error(res.msg || '操作失败')
     }
-  } catch (e) {
+  } catch {
     ElMessage.error('操作失败')
+  } finally {
+    submitting.value = false
   }
-  submitting.value = false
 }
 
-const handleDelete = async (row) => {
+const handleDelete = async row => {
   await ElMessageBox.confirm('确定删除该角色？删除前请确保该角色下无用户。', '提示', { type: 'warning' })
   const res = await deleteRole(row.id)
   if (res.code === 200) {
@@ -231,12 +276,27 @@ const handleDelete = async (row) => {
   }
 }
 
-onMounted(() => { loadPermissions(); loadData() })
+onMounted(() => {
+  loadPermissions()
+  loadData()
+})
 </script>
 
 <style scoped lang="scss">
 @use '../../assets/styles/admin.scss';
 
-.perm-tree-wrap { border: 1px solid var(--border); border-radius: 8px; padding: 12px 16px; max-height: 360px; overflow-y: auto; width: 100%; }
-.perm-tree-header { padding-bottom: 8px; margin-bottom: 8px; border-bottom: 1px solid var(--border); }
+.perm-tree-wrap {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 12px 16px;
+  max-height: 360px;
+  overflow-y: auto;
+  width: 100%;
+}
+
+.perm-tree-header {
+  padding-bottom: 8px;
+  margin-bottom: 8px;
+  border-bottom: 1px solid var(--border);
+}
 </style>

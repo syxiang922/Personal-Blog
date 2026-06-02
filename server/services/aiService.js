@@ -15,6 +15,7 @@ async function getConfig() {
         systemPrompt: defaultModel.system_prompt || '',
       };
     }
+
     const anyModel = await db.AiModel.findOne({ where: { is_active: 1 }, order: [['sort_order', 'ASC']] });
     if (anyModel) {
       return {
@@ -28,6 +29,7 @@ async function getConfig() {
       };
     }
   }
+
   const config = await db.SiteConfig.findOne({ where: { key: 'ai_config' } });
   if (!config || !config.value) return null;
   try {
@@ -37,22 +39,61 @@ async function getConfig() {
   }
 }
 
-function isAnthropicAPI(endpoint) {
+function isAnthropicAPI(endpoint = '') {
   return endpoint.includes('/anthropic');
+}
+
+function ensureConfigReady(config, message) {
+  if (!config || !config.apiKey || !config.endpoint || !config.model) {
+    throw new Error(message);
+  }
+  db.AiModel.assertHeaderSafe(config.apiKey, 'API Key');
+}
+
+function parseStructuredContent(content) {
+  if (!content) throw new Error('AI response content is empty');
+
+  let cleanContent = content;
+  try {
+    return JSON.parse(cleanContent);
+  } catch {
+    const jsonMatch = cleanContent.match(/\{[\s\S]*\}/);
+    if (jsonMatch) cleanContent = jsonMatch[0];
+    cleanContent = cleanContent
+      .replace(/[\u201c\u201d]/g, '"')
+      .replace(/[\u2018\u2019]/g, "'")
+      .replace(/,(\s*[}\]])/g, '$1');
+    try {
+      return JSON.parse(cleanContent);
+    } catch {
+      let fixed = cleanContent;
+      const openBraces = (fixed.match(/\{/g) || []).length;
+      const closeBraces = (fixed.match(/\}/g) || []).length;
+      const openBrackets = (fixed.match(/\[/g) || []).length;
+      const closeBrackets = (fixed.match(/\]/g) || []).length;
+      for (let i = 0; i < openBrackets - closeBrackets; i++) fixed += ']';
+      for (let i = 0; i < openBraces - closeBraces; i++) fixed += '}';
+      fixed = fixed.replace(/"(\w+)"\s*:\s*"[^"]*$/g, (m) => `${m}"`);
+      fixed = fixed.replace(/"(\w+)"\s*:\s*[^}\]"]*$/g, (m) => `${m}}`);
+      try {
+        return JSON.parse(fixed);
+      } catch {
+        throw new Error('AI response format could not be parsed');
+      }
+    }
+  }
 }
 
 async function callAI(systemPrompt, userPrompt) {
   const config = await getConfig();
-  if (!config || !config.apiKey || !config.endpoint) {
-    throw new Error('AI未配置，请在后台【站点配置】中配置AI大模型参数');
-  }
+  ensureConfigReady(config, 'AI is not configured. Please configure an active model first.');
 
   const anthropic = isAnthropicAPI(config.endpoint);
   let resp;
 
   if (anthropic) {
     const body = {
-      model: config.model || 'MiniMax-M2.7',
+      model: config.model,
       max_tokens: config.maxTokens || 2000,
       system: systemPrompt,
       messages: [
@@ -76,7 +117,7 @@ async function callAI(systemPrompt, userPrompt) {
     });
   } else {
     const body = {
-      model: config.model || 'MiniMax-M2.7',
+      model: config.model,
       messages: [
         { role: 'system', content: systemPrompt },
         { role: 'user', content: userPrompt },
@@ -90,7 +131,7 @@ async function callAI(systemPrompt, userPrompt) {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'Authorization': `Bearer ${config.apiKey}`,
+        Authorization: `Bearer ${config.apiKey}`,
       },
       body: JSON.stringify(body),
       signal: AbortSignal.timeout(90000),
@@ -100,63 +141,28 @@ async function callAI(systemPrompt, userPrompt) {
   if (!resp.ok) {
     const text = await resp.text().catch(() => '');
     let hint = '';
-    if (resp.status === 404) hint = '（请检查API地址，Minimax: https://api.minimaxi.com/v1/chat/completions）';
-    else if (resp.status === 401) hint = '（API Key无效，请检查后台配置）';
-    else if (resp.status === 429) hint = '（请求频率超限，请稍后重试）';
-    throw new Error(`AI接口返回错误 ${resp.status}${hint}：${text.substring(0, 200)}`);
+    if (resp.status === 404) hint = ' (please verify the API endpoint path)';
+    else if (resp.status === 401) hint = ' (API Key appears invalid)';
+    else if (resp.status === 429) hint = ' (request rate limit exceeded)';
+    throw new Error(`AI API returned ${resp.status}${hint}: ${text.substring(0, 200)}`);
   }
 
   const data = await resp.json();
   let content;
 
   if (anthropic) {
-    const textBlock = (data.content || []).find(b => b.type === 'text');
+    const textBlock = (data.content || []).find((block) => block.type === 'text');
     content = textBlock?.text;
   } else {
     content = data.choices?.[0]?.message?.content;
   }
 
-  if (!content) throw new Error('AI返回内容为空');
-
-  let cleanContent = content;
-  try {
-    return JSON.parse(cleanContent);
-  } catch {
-    const jsonMatch = cleanContent.match(/\{[\s\S]*\}/);
-    if (jsonMatch) {
-      cleanContent = jsonMatch[0];
-    }
-    cleanContent = cleanContent
-      .replace(/[\u201c\u201d]/g, '"')
-      .replace(/[\u2018\u2019]/g, "'")
-      .replace(/,(\s*[}\]])/g, '$1');
-    try {
-      return JSON.parse(cleanContent);
-    } catch {
-      // try to fix truncated JSON
-      let fixed = cleanContent;
-      const openBraces = (fixed.match(/\{/g) || []).length;
-      const closeBraces = (fixed.match(/\}/g) || []).length;
-      const openBrackets = (fixed.match(/\[/g) || []).length;
-      const closeBrackets = (fixed.match(/\]/g) || []).length;
-      for (let i = 0; i < openBrackets - closeBrackets; i++) fixed += ']';
-      for (let i = 0; i < openBraces - closeBraces; i++) fixed += '}';
-      fixed = fixed.replace(/"(\w+)"\s*:\s*"[^"]*$/g, (m) => m + '"');
-      fixed = fixed.replace(/"(\w+)"\s*:\s*[^}\]"]*$/g, (m) => m + '}');
-      try {
-        return JSON.parse(fixed);
-      } catch {
-        throw new Error('AI返回格式解析失败');
-      }
-    }
-  }
+  return parseStructuredContent(content);
 }
 
 async function callAIStream(systemPrompt, userPrompt, onChunk) {
   const config = await getConfig();
-  if (!config || !config.apiKey || !config.endpoint) {
-    throw new Error('AI未配置');
-  }
+  ensureConfigReady(config, 'AI is not configured.');
 
   const anthropic = isAnthropicAPI(config.endpoint);
 
@@ -167,7 +173,7 @@ async function callAIStream(systemPrompt, userPrompt, onChunk) {
   }
 
   const body = {
-    model: config.model || 'MiniMax-M2.7',
+    model: config.model,
     messages: [
       { role: 'system', content: systemPrompt },
       { role: 'user', content: userPrompt },
@@ -182,7 +188,7 @@ async function callAIStream(systemPrompt, userPrompt, onChunk) {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      'Authorization': `Bearer ${config.apiKey}`,
+      Authorization: `Bearer ${config.apiKey}`,
     },
     body: JSON.stringify(body),
     signal: AbortSignal.timeout(90000),
@@ -190,7 +196,7 @@ async function callAIStream(systemPrompt, userPrompt, onChunk) {
 
   if (!resp.ok) {
     const text = await resp.text().catch(() => '');
-    throw new Error(`AI接口返回错误 ${resp.status}：${text.substring(0, 200)}`);
+    throw new Error(`AI API returned ${resp.status}: ${text.substring(0, 200)}`);
   }
 
   let fullContent = '';
@@ -221,37 +227,7 @@ async function callAIStream(systemPrompt, userPrompt, onChunk) {
     fullContent = data.choices?.[0]?.message?.content || '';
   }
 
-  if (!fullContent) throw new Error('AI返回内容为空');
-
-  let cleanContent = fullContent;
-  try {
-    return JSON.parse(cleanContent);
-  } catch {
-    const jsonMatch = cleanContent.match(/\{[\s\S]*\}/);
-    if (jsonMatch) cleanContent = jsonMatch[0];
-    cleanContent = cleanContent
-      .replace(/[\u201c\u201d]/g, '"')
-      .replace(/[\u2018\u2019]/g, "'")
-      .replace(/,(\s*[}\]])/g, '$1');
-    try {
-      return JSON.parse(cleanContent);
-    } catch {
-      let fixed = cleanContent;
-      const openBraces = (fixed.match(/\{/g) || []).length;
-      const closeBraces = (fixed.match(/\}/g) || []).length;
-      const openBrackets = (fixed.match(/\[/g) || []).length;
-      const closeBrackets = (fixed.match(/\]/g) || []).length;
-      for (let i = 0; i < openBrackets - closeBrackets; i++) fixed += ']';
-      for (let i = 0; i < openBraces - closeBraces; i++) fixed += '}';
-      fixed = fixed.replace(/"(\w+)"\s*:\s*"[^"]*$/g, (m) => m + '"');
-      fixed = fixed.replace(/"(\w+)"\s*:\s*[^}\]"]*$/g, (m) => m + '}');
-      try {
-        return JSON.parse(fixed);
-      } catch {
-        throw new Error('AI返回格式解析失败');
-      }
-    }
-  }
+  return parseStructuredContent(fullContent);
 }
 
 module.exports = { callAI, callAIStream, getConfig };

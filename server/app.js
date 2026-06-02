@@ -65,6 +65,86 @@ app.use((err, req, res, next) => {
 
 console.log('数据库同步完成');
 
+    const aiModelsTable = await sequelize.getQueryInterface().describeTable('ai_models').catch(() => null);
+    if (aiModelsTable) {
+      if (!aiModelsTable.system_prompt) {
+        await sequelize.getQueryInterface().addColumn('ai_models', 'system_prompt', {
+          type: sequelize.Sequelize.TEXT('long'),
+          allowNull: true,
+          defaultValue: null,
+        });
+      }
+      if (!aiModelsTable.enable_thinking) {
+        await sequelize.getQueryInterface().addColumn('ai_models', 'enable_thinking', {
+          type: sequelize.Sequelize.TINYINT,
+          allowNull: false,
+          defaultValue: 0,
+        });
+      }
+    }
+
+    const aiApiKeysTable = await sequelize.getQueryInterface().describeTable('ai_api_keys').catch(() => null);
+    if (aiApiKeysTable) {
+      if (!aiApiKeysTable.plain_key_encrypted) {
+        await sequelize.getQueryInterface().addColumn('ai_api_keys', 'plain_key_encrypted', {
+          type: sequelize.Sequelize.TEXT,
+          allowNull: true,
+        });
+      }
+      if (!aiApiKeysTable.allowed_models) {
+        await sequelize.getQueryInterface().addColumn('ai_api_keys', 'allowed_models', {
+          type: sequelize.Sequelize.JSON,
+          allowNull: true,
+        });
+      }
+      if (!aiApiKeysTable.rate_limit_per_day) {
+        await sequelize.getQueryInterface().addColumn('ai_api_keys', 'rate_limit_per_day', {
+          type: sequelize.Sequelize.INTEGER,
+          allowNull: false,
+          defaultValue: 100,
+        });
+      }
+      if (!aiApiKeysTable.total_limit) {
+        await sequelize.getQueryInterface().addColumn('ai_api_keys', 'total_limit', {
+          type: sequelize.Sequelize.INTEGER,
+          allowNull: false,
+          defaultValue: 0,
+        });
+      }
+      if (!aiApiKeysTable.expires_at) {
+        await sequelize.getQueryInterface().addColumn('ai_api_keys', 'expires_at', {
+          type: sequelize.Sequelize.DATE,
+          allowNull: true,
+        });
+      }
+      if (!aiApiKeysTable.last_used_at) {
+        await sequelize.getQueryInterface().addColumn('ai_api_keys', 'last_used_at', {
+          type: sequelize.Sequelize.DATE,
+          allowNull: true,
+        });
+      }
+      if (!aiApiKeysTable.usage_count) {
+        await sequelize.getQueryInterface().addColumn('ai_api_keys', 'usage_count', {
+          type: sequelize.Sequelize.INTEGER,
+          allowNull: false,
+          defaultValue: 0,
+        });
+      }
+      if (!aiApiKeysTable.total_used) {
+        await sequelize.getQueryInterface().addColumn('ai_api_keys', 'total_used', {
+          type: sequelize.Sequelize.INTEGER,
+          allowNull: false,
+          defaultValue: 0,
+        });
+      }
+      if (!aiApiKeysTable.remark) {
+        await sequelize.getQueryInterface().addColumn('ai_api_keys', 'remark', {
+          type: sequelize.Sequelize.STRING(500),
+          allowNull: true,
+        });
+      }
+    }
+
     const roleCount = await db.Role.count();
     if (roleCount === 0) {
       await db.Role.bulkCreate([

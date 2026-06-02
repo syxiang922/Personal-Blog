@@ -26,6 +26,7 @@ export const getAdminComments = (params) => http.get('/comments/admin/list', { p
 
 export const getMenus = (params) => http.get('/menus', { params })
 export const getAdminMenus = (params) => http.get('/menus/admin/list', { params })
+export const getAdminNavMenus = () => http.get('/menus/admin/nav')
 export const createMenu = (data) => http.post('/menus', data)
 export const updateMenu = (id, data) => http.put(`/menus/${id}`, data)
 export const deleteMenu = (id) => http.delete(`/menus/${id}`)
@@ -71,6 +72,7 @@ export const getAiModels = () => http.get('/ai/models')
 export const createAiModel = (data) => http.post('/ai/models', data)
 export const updateAiModel = (id, data) => http.put(`/ai/models/${id}`, data)
 export const deleteAiModel = (id) => http.delete(`/ai/models/${id}`)
+export const cloneAiModel = (id, data) => http.post(`/ai/models/${id}/clone`, data)
 export const testAiModel = (id) => http.post(`/ai/models/${id}/test`)
 
 export const getAiApiKeys = () => http.get('/ai/keys')

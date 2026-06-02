@@ -6,7 +6,7 @@ exports.list = async (req, res) => {
     const models = await db.AiModel.findAll({
       order: [['sort_order', 'ASC'], ['id', 'ASC']],
     });
-    const result = models.map(m => {
+    const result = models.map((m) => {
       const obj = m.toJSON();
       if (obj.api_key_encrypted) {
         const plain = db.AiModel.decryptKey(obj.api_key_encrypted);
@@ -25,8 +25,9 @@ exports.list = async (req, res) => {
 
 exports.create = async (req, res) => {
   try {
-    const data = { ...req.body };
+    const data = db.AiModel.normalizePayload(req.body);
     if (data.api_key) {
+      db.AiModel.assertHeaderSafe(data.api_key, 'API Key');
       data.api_key_encrypted = db.AiModel.encryptKey(data.api_key);
       delete data.api_key;
     }
@@ -34,8 +35,8 @@ exports.create = async (req, res) => {
     if (data.is_default) {
       await db.AiModel.update({ is_default: 0 }, { where: { id: { [db.Sequelize.Op.ne]: model.id } } });
     }
-    await log('admin', `创建AI模型: ${data.name}`, { req });
-    res.json({ code: 200, msg: '创建成功', data: model });
+    await log('admin', `Create AI model: ${data.name}`, { req });
+    res.json({ code: 200, msg: 'Created successfully', data: model });
   } catch (e) {
     res.json({ code: 500, msg: e.message });
   }
@@ -43,8 +44,9 @@ exports.create = async (req, res) => {
 
 exports.update = async (req, res) => {
   try {
-    const data = { ...req.body };
+    const data = db.AiModel.normalizePayload(req.body);
     if (data.api_key) {
+      db.AiModel.assertHeaderSafe(data.api_key, 'API Key');
       data.api_key_encrypted = db.AiModel.encryptKey(data.api_key);
       delete data.api_key;
     } else {
@@ -54,8 +56,8 @@ exports.update = async (req, res) => {
     if (data.is_default) {
       await db.AiModel.update({ is_default: 0 }, { where: { id: { [db.Sequelize.Op.ne]: req.params.id } } });
     }
-    await log('admin', `更新AI模型ID: ${req.params.id}`, { req });
-    res.json({ code: 200, msg: '更新成功' });
+    await log('admin', `Update AI model ID: ${req.params.id}`, { req });
+    res.json({ code: 200, msg: 'Updated successfully' });
   } catch (e) {
     res.json({ code: 500, msg: e.message });
   }
@@ -64,8 +66,45 @@ exports.update = async (req, res) => {
 exports.remove = async (req, res) => {
   try {
     await db.AiModel.destroy({ where: { id: req.params.id } });
-    await log('admin', `删除AI模型ID: ${req.params.id}`, { req });
-    res.json({ code: 200, msg: '删除成功' });
+    await log('admin', `Delete AI model ID: ${req.params.id}`, { req });
+    res.json({ code: 200, msg: 'Deleted successfully' });
+  } catch (e) {
+    res.json({ code: 500, msg: e.message });
+  }
+};
+
+exports.clone = async (req, res) => {
+  try {
+    const source = await db.AiModel.findByPk(req.params.id);
+    if (!source) return res.json({ code: 404, msg: 'Model not found' });
+
+    const payload = db.AiModel.normalizePayload(req.body || {});
+    const name = payload.name || `${source.name} Copy`;
+    const modelId = payload.model || '';
+
+    if (!modelId) {
+      return res.json({ code: 400, msg: 'Model ID is required' });
+    }
+
+    const copyData = {
+      name,
+      provider: source.provider,
+      endpoint: source.endpoint,
+      api_key_encrypted: source.api_key_encrypted,
+      model: modelId,
+      temperature: source.temperature,
+      max_tokens: source.max_tokens,
+      is_default: 0,
+      is_active: source.is_active,
+      sort_order: source.sort_order,
+      system_prompt: source.system_prompt,
+      enable_thinking: source.enable_thinking,
+      remark: payload.remark || source.remark,
+    };
+
+    const model = await db.AiModel.create(copyData);
+    await log('admin', `Clone AI model from ID ${req.params.id} to ID ${model.id}`, { req });
+    res.json({ code: 200, msg: 'Cloned successfully', data: model });
   } catch (e) {
     res.json({ code: 500, msg: e.message });
   }
@@ -74,11 +113,16 @@ exports.remove = async (req, res) => {
 exports.test = async (req, res) => {
   try {
     const model = await db.AiModel.findByPk(req.params.id);
-    if (!model) return res.json({ code: 404, msg: '模型不存在' });
+    if (!model) return res.json({ code: 404, msg: 'Model not found' });
+
     const apiKey = db.AiModel.decryptKey(model.api_key_encrypted);
+    db.AiModel.assertHeaderSafe(apiKey, 'API Key');
+
     const fetch = globalThis.fetch || require('node-fetch');
     const isAnthropic = model.provider === 'anthropic' || model.endpoint.includes('/anthropic');
     const url = db.AiModel.resolveEndpoint(model.endpoint, model.provider);
+    const diagnostics = `provider=${model.provider || 'openai'}, endpoint=${url}, model=${model.model}`;
+
     let resp;
     if (isAnthropic) {
       resp = await fetch(url, {
@@ -89,7 +133,8 @@ exports.test = async (req, res) => {
           'anthropic-version': '2023-06-01',
         },
         body: JSON.stringify({
-          model: model.model, max_tokens: 100,
+          model: model.model,
+          max_tokens: 100,
           system: 'You are a helpful assistant.',
           messages: [{ role: 'user', content: [{ type: 'text', text: 'Say OK' }] }],
         }),
@@ -100,10 +145,11 @@ exports.test = async (req, res) => {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'Authorization': `Bearer ${apiKey}`,
+          Authorization: `Bearer ${apiKey}`,
         },
         body: JSON.stringify({
-          model: model.model, max_tokens: 100,
+          model: model.model,
+          max_tokens: 100,
           messages: [
             { role: 'system', content: 'You are a helpful assistant.' },
             { role: 'user', content: 'Say OK' },
@@ -113,13 +159,23 @@ exports.test = async (req, res) => {
         signal: AbortSignal.timeout(15000),
       });
     }
+
     if (!resp.ok) {
       const text = await resp.text().catch(() => '');
-      return res.json({ code: 500, msg: `HTTP ${resp.status}: ${text.substring(0, 200)}` });
+      return res.json({ code: 500, msg: `HTTP ${resp.status}: ${text.substring(0, 200)} [${diagnostics}]` });
     }
+
     const data = await resp.json();
-    res.json({ code: 200, msg: '连接成功', data });
+    res.json({ code: 200, msg: `Connection successful [${diagnostics}]`, data });
   } catch (e) {
+    try {
+      const model = await db.AiModel.findByPk(req.params.id);
+      if (model) {
+        const url = db.AiModel.resolveEndpoint(model.endpoint, model.provider);
+        const diagnostics = `provider=${model.provider || 'openai'}, endpoint=${url}, model=${model.model}`;
+        return res.json({ code: 500, msg: `${e.message} [${diagnostics}]` });
+      }
+    } catch {}
     res.json({ code: 500, msg: e.message });
   }
 };
@@ -130,10 +186,13 @@ exports.listKeys = async (req, res) => {
     const keys = await db.AiApiKey.findAll({
       order: [['id', 'DESC']],
     });
-    const result = keys.map(k => {
+    const result = keys.map((k) => {
       const obj = k.toJSON();
       const usageDate = obj.last_used_at ? new Date(obj.last_used_at).toISOString().slice(0, 10) : null;
       if (usageDate !== today) obj.usage_count = 0;
+      obj.plain_key = db.AiApiKey.decryptPlainKey(obj.plain_key_encrypted);
+      obj.plain_key_available = !!obj.plain_key;
+      delete obj.plain_key_encrypted;
       return obj;
     });
     res.json({ code: 200, data: result });
@@ -152,6 +211,7 @@ exports.createKey = async (req, res) => {
       name: req.body.name,
       key_hash: keyHash,
       key_prefix: keyPrefix,
+      plain_key_encrypted: db.AiApiKey.encryptPlainKey(plainKey),
       allowed_models: req.body.allowed_models || null,
       rate_limit_per_day: req.body.rate_limit_per_day || 100,
       total_limit: req.body.total_limit || 0,
@@ -159,8 +219,8 @@ exports.createKey = async (req, res) => {
       remark: req.body.remark || '',
       is_active: req.body.is_active !== undefined ? req.body.is_active : 1,
     });
-    await log('admin', `创建AI API密钥: ${req.body.name}`, { req });
-    res.json({ code: 200, msg: '创建成功', data: { ...record.toJSON(), plain_key: plainKey } });
+    await log('admin', `Create AI API key: ${req.body.name}`, { req });
+    res.json({ code: 200, msg: 'Created successfully', data: { ...record.toJSON(), plain_key: plainKey } });
   } catch (e) {
     res.json({ code: 500, msg: e.message });
   }
@@ -174,8 +234,8 @@ exports.updateKey = async (req, res) => {
     delete data.usage_count;
     delete data.last_used_at;
     await db.AiApiKey.update(data, { where: { id: req.params.id } });
-    await log('admin', `更新AI API密钥ID: ${req.params.id}`, { req });
-    res.json({ code: 200, msg: '更新成功' });
+    await log('admin', `Update AI API key ID: ${req.params.id}`, { req });
+    res.json({ code: 200, msg: 'Updated successfully' });
   } catch (e) {
     res.json({ code: 500, msg: e.message });
   }
@@ -184,8 +244,8 @@ exports.updateKey = async (req, res) => {
 exports.removeKey = async (req, res) => {
   try {
     await db.AiApiKey.destroy({ where: { id: req.params.id } });
-    await log('admin', `删除AI API密钥ID: ${req.params.id}`, { req });
-    res.json({ code: 200, msg: '删除成功' });
+    await log('admin', `Delete AI API key ID: ${req.params.id}`, { req });
+    res.json({ code: 200, msg: 'Deleted successfully' });
   } catch (e) {
     res.json({ code: 500, msg: e.message });
   }

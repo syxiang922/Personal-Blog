@@ -31,6 +31,28 @@ module.exports = (sequelize, DataTypes) => {
     return endpoint;
   };
 
+  AiModel.normalizeText = (value) => {
+    if (typeof value !== 'string') return value;
+    return value.replace(/^\uFEFF/, '').trim();
+  };
+
+  AiModel.normalizePayload = (payload = {}) => {
+    const normalized = { ...payload };
+    for (const key of ['name', 'provider', 'endpoint', 'api_key', 'model', 'system_prompt', 'remark']) {
+      if (typeof normalized[key] === 'string') {
+        normalized[key] = AiModel.normalizeText(normalized[key]);
+      }
+    }
+    return normalized;
+  };
+
+  AiModel.assertHeaderSafe = (value, fieldName = 'Field') => {
+    if (!value) return;
+    if (/[^\u0000-\u00FF]/.test(value) || value.includes('\uFFFD')) {
+      throw new Error(`${fieldName} contains invalid characters. Please paste it again and retry.`);
+    }
+  };
+
   AiModel.decryptKey = function(encrypted) {
     if (!encrypted) return '';
     try {
@@ -40,14 +62,15 @@ module.exports = (sequelize, DataTypes) => {
       const iv = Buffer.from(ivHex, 'hex');
       const encBuf = Buffer.from(encryptedHex, 'hex');
       const decipher = crypto.createDecipheriv('aes-256-cbc', key, iv);
-      return Buffer.concat([decipher.update(encBuf), decipher.final()]).toString('utf8');
+      return this.normalizeText(Buffer.concat([decipher.update(encBuf), decipher.final()]).toString('utf8'));
     } catch {
-      return encrypted;
+      return this.normalizeText(encrypted);
     }
   };
 
   AiModel.encryptKey = (plainKey) => {
     if (!plainKey) return '';
+    plainKey = AiModel.normalizeText(plainKey);
     const secret = process.env.AI_KEY_SECRET || 'nayuyu-ai-default-secret';
     const key = crypto.scryptSync(secret, 'nayuyu-salt', 32);
     const iv = crypto.randomBytes(16);
