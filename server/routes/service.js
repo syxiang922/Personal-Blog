@@ -21,8 +21,8 @@ router.get('/calendar', optionalAuth, verifySign, async (req, res, next) => {
       response_code: data.code,
       response_time: Date.now() - startTime,
       user_agent: req.headers['user-agent'],
+      detail: `调用万年历: ${JSON.stringify(req.query)}`,
     }).catch(() => {});
-    log('api', `调用万年历: ${JSON.stringify(req.query)}`, { req }).catch(() => {});
     return originalJson(data);
   };
 

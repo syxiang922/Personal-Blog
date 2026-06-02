@@ -184,12 +184,12 @@ const handleAdd = () => {
 const handleEdit = (row) => {
   form.value = { ...row, permissions: [...(row.permissions || [])] }
   dialogVisible.value = true
-  nextTick(() => {
+  setTimeout(() => {
     if (treeRef.value && form.value.permissions) {
       treeRef.value.setCheckedKeys(form.value.permissions)
       updateCheckState()
     }
-  })
+  }, 100)
 }
 
 const handleSubmit = async () => {
@@ -234,14 +234,9 @@ const handleDelete = async (row) => {
 onMounted(() => { loadPermissions(); loadData() })
 </script>
 
-<style scoped>
-.page-title { font-size: 22px; font-weight: 700; margin-bottom: 24px; color: var(--text); }
-.admin-card { background: #fff; border-radius: var(--radius); padding: 24px; box-shadow: var(--shadow); border: 1px solid var(--border); }
-.toolbar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; }
+<style scoped lang="scss">
+@use '../../assets/styles/admin.scss';
+
 .perm-tree-wrap { border: 1px solid var(--border); border-radius: 8px; padding: 12px 16px; max-height: 360px; overflow-y: auto; width: 100%; }
 .perm-tree-header { padding-bottom: 8px; margin-bottom: 8px; border-bottom: 1px solid var(--border); }
-:deep(.el-table) { border-radius: var(--radius-sm); overflow: hidden; }
-:deep(.el-table th.el-table__cell) { background: #f8fafc !important; color: var(--text) !important; font-weight: 600 !important; }
-:deep(.el-dialog) { border-radius: var(--radius) !important; }
-:deep(.el-dialog__header) { border-bottom: 1px solid var(--border); padding-bottom: 16px; margin-bottom: 16px; }
 </style>

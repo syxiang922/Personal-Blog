@@ -72,12 +72,12 @@ import { getProfile, getAdminMenus } from '../api'
 import {
   Odometer, Document, Connection, ChatDotRound, Menu as MenuIcon,
   User, TrendCharts, Setting, Monitor, SwitchButton, Fold, Expand, TopRight,
-  Key, Avatar, Star, Compass, Sunrise, Grid, MagicStick, Link as LinkIcon, Cpu,
+  Key, Avatar, Star, Compass, Sunrise, Grid, MagicStick, Link as LinkIcon, Cpu, Notebook,
 } from '@element-plus/icons-vue'
 
 const iconMap = markRaw({
   Odometer, Document, Connection, ChatDotRound, Menu: MenuIcon,
-  User, TrendCharts, Setting, Key, Avatar, Star, Compass, Sunrise, Grid, MagicStick, Link: LinkIcon, Cpu,
+  User, TrendCharts, Setting, Key, Avatar, Star, Compass, Sunrise, Grid, MagicStick, Link: LinkIcon, Cpu, Notebook,
 })
 
 const Menu = MenuIcon

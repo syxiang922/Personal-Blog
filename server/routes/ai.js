@@ -1,4 +1,6 @@
 const router = require('express').Router();
+const fs = require('fs');
+const path = require('path');
 const { requiredAuth } = require('../middleware/auth');
 const admin = require('../middleware/admin');
 const { checkPermission } = require('../middleware/permission');
@@ -6,28 +8,83 @@ const ai = require('../controllers/aiController');
 const db = require('../models');
 const { log } = require('../services/logService');
 
+const skillsDir = path.join(__dirname, '..', 'skills');
+const skillCache = {};
+function loadSkill(name) {
+  const dirPath = path.join(skillsDir, name);
+  try {
+    const files = fs.readdirSync(dirPath).filter(f => f.endsWith('.md')).sort();
+    if (!files.length) return null;
+    const parts = [];
+    for (const file of files) {
+      const filePath = path.join(dirPath, file);
+      const stat = fs.statSync(filePath);
+      const cacheKey = `${name}/${file}`;
+      if (!skillCache[cacheKey] || skillCache[cacheKey].mtime !== stat.mtimeMs) {
+        skillCache[cacheKey] = { content: fs.readFileSync(filePath, 'utf-8'), mtime: stat.mtimeMs };
+      }
+      parts.push(skillCache[cacheKey].content);
+    }
+    return parts.join('\n\n---\n\n');
+  } catch {
+    return null;
+  }
+}
+
 router.post('/external/chat', async (req, res) => {
+  const startTime = Date.now();
+  const logError = async (responseCode, detail) => {
+    await log('api', detail, { req, responseCode, responseTime: Date.now() - startTime });
+  };
   try {
     const rawKey = req.headers['x-api-key'];
-    if (!rawKey) return res.status(401).json({ code: 401, msg: '缺少 X-API-Key' });
+    const authHeader = req.headers['authorization'];
+    const token = authHeader?.replace(/^Bearer\s+/i, '');
+    let apiKey = null;
 
-    const apiKey = await db.AiApiKey.verifyKey(rawKey);
-    if (!apiKey) return res.status(401).json({ code: 401, msg: '无效的 API Key' });
+    // 管理员通过 Bearer token 访问（无需 API Key）
+    if (!rawKey && token) {
+      try {
+        const jwt = require('jsonwebtoken');
+        const config = require('../config');
+        const decoded = jwt.verify(token, config.jwt.secret);
+        const user = await db.User.findByPk(decoded.id || decoded.userId);
+        if (!user || user.status !== 1) return res.status(401).json({ code: 401, msg: '用户已禁用' });
+      } catch (e) {
+        return res.status(401).json({ code: 401, msg: '登录已过期' });
+      }
+    } else if (!rawKey) {
+      return res.status(401).json({ code: 401, msg: '缺少 X-API-Key' });
+    } else {
+      apiKey = await db.AiApiKey.verifyKey(rawKey);
+      if (!apiKey) return res.status(401).json({ code: 401, msg: '无效的 API Key' });
 
-    if (apiKey.expires_at && new Date(apiKey.expires_at) < new Date()) {
-      return res.status(403).json({ code: 403, msg: 'API Key 已过期' });
+      if (apiKey.expires_at && new Date(apiKey.expires_at) < new Date()) {
+        return res.status(403).json({ code: 403, msg: 'API Key 已过期' });
+      }
+
+      const today = new Date().toISOString().slice(0, 10);
+      const usageDate = apiKey.last_used_at?.toISOString().slice(0, 10);
+      const usageCount = usageDate === today ? (apiKey.usage_count || 0) : 0;
+
+      if (usageCount >= apiKey.rate_limit_per_day) {
+        return res.status(429).json({ code: 429, msg: '已超出每日调用限额' });
+      }
+
+      if (apiKey.total_limit > 0 && (apiKey.total_used || 0) >= apiKey.total_limit) {
+        return res.status(429).json({ code: 429, msg: '已超出总调用限额' });
+      }
     }
 
-    const today = new Date().toISOString().slice(0, 10);
-    const usageDate = apiKey.last_used_at?.toISOString().slice(0, 10);
-    const usageCount = usageDate === today ? (apiKey.usage_count || 0) : 0;
-
-    if (usageCount >= apiKey.rate_limit_per_day) {
-      return res.status(429).json({ code: 429, msg: '已超出每日调用限额' });
-    }
-
-    const { messages, model: modelId, stream } = req.body;
+    const { messages, model: modelId, stream, context_type } = req.body;
     if (!messages || !messages.length) return res.status(400).json({ code: 400, msg: 'messages 不能为空' });
+
+    const contextPrompts = {
+      bazi: loadSkill('bazi') || '你是一位精通八字命理的玄学大师，请用专业而易懂的语言进行解答。',
+      meihua: loadSkill('meihua') || '你是一位精通梅花易数的大师，请根据用户的问题进行分析和解答。',
+      liuyao: loadSkill('liuyao') || '你是一位精通六爻占卜的大师，请根据用户的问题进行分析和解答。',
+      ziwei: loadSkill('ziwei') || '你是一位精通紫微斗数的大师，请根据用户的问题进行分析和解答。',
+    };
 
     let modelRecord;
     if (modelId) {
@@ -41,7 +98,7 @@ router.post('/external/chat', async (req, res) => {
     }
     if (!modelRecord) return res.status(503).json({ code: 503, msg: '暂无可用的 AI 模型' });
 
-    if (apiKey.allowed_models && apiKey.allowed_models.length && !apiKey.allowed_models.includes(modelRecord.model)) {
+    if (apiKey && apiKey.allowed_models && apiKey.allowed_models.length && !apiKey.allowed_models.includes(modelRecord.model)) {
       return res.status(403).json({ code: 403, msg: '该 Key 无权使用此模型' });
     }
 
@@ -50,20 +107,35 @@ router.post('/external/chat', async (req, res) => {
     const isAnthropic = modelRecord.provider === 'anthropic' || modelRecord.endpoint.includes('/anthropic');
     const url = db.AiModel.resolveEndpoint(modelRecord.endpoint, modelRecord.provider);
 
-    const startTime = Date.now();
+// 注入系统提示词
+    let finalMessages = [...messages];
+    let systemContent = '';
+    if (context_type && contextPrompts[context_type]) {
+      systemContent = contextPrompts[context_type];
+    }
+    const modelPrompt = modelRecord.system_prompt ? modelRecord.system_prompt.trim() : '';
+    if (modelPrompt) {
+      systemContent = systemContent ? systemContent + '\n\n' + modelPrompt : modelPrompt;
+    }
+    if (systemContent) {
+      const existingSystemIdx = finalMessages.findIndex(m => m.role === 'system');
+      if (existingSystemIdx >= 0) {
+        finalMessages[existingSystemIdx] = { role: 'system', content: systemContent + '\n\n' + finalMessages[existingSystemIdx].content };
+      } else {
+        finalMessages.unshift({ role: 'system', content: systemContent });
+      }
+    }
 
     const finishCall = async (responseCode = 200) => {
-      await apiKey.update({ usage_count: usageCount + 1, last_used_at: new Date() });
-      await log('api', `AI外部调用: key=${apiKey.name} model=${modelRecord.model} stream=${!!stream}`, { req, responseCode, responseTime: Date.now() - startTime });
-    };
-
-    const logError = async (responseCode, detail) => {
-      await log('api', detail, { req, responseCode, responseTime: Date.now() - startTime });
+      if (apiKey) {
+        await apiKey.update({ usage_count: usageCount + 1, total_used: (apiKey.total_used || 0) + 1, last_used_at: new Date() });
+      }
+      await log('api', `AI外部调用: key=${apiKey?.name || 'admin'} model=${modelRecord.model} stream=${!!stream}`, { req, responseCode, responseTime: Date.now() - startTime });
     };
 
     if (isAnthropic) {
-      const sysMsg = messages.find(m => m.role === 'system');
-      const userMsgs = messages.filter(m => m.role !== 'system');
+      const sysMsg = finalMessages.find(m => m.role === 'system');
+      const userMsgs = finalMessages.filter(m => m.role !== 'system');
       const body = {
         model: modelRecord.model,
         max_tokens: modelRecord.max_tokens || 2000,
@@ -80,7 +152,7 @@ router.post('/external/chat', async (req, res) => {
       });
       if (!resp.ok) {
         const t = await resp.text().catch(() => '');
-        await logError(resp.status, `AI外部调用失败: key=${apiKey.name} model=${modelRecord.model} upstream=${resp.status} ${t.substring(0, 100)}`);
+        await logError(resp.status, `AI外部调用失败: key=${apiKey?.name || 'admin'} model=${modelRecord.model} upstream=${resp.status} ${t.substring(0, 100)}`);
         return res.status(resp.status).json({ code: resp.status, msg: t.substring(0, 200) });
       }
 
@@ -104,10 +176,11 @@ router.post('/external/chat', async (req, res) => {
     } else {
       const body = {
         model: modelRecord.model,
-        messages: messages.map(m => ({ role: m.role, content: m.content })),
+        messages: finalMessages.map(m => ({ role: m.role, content: m.content })),
         temperature: modelRecord.temperature || 0.9,
         max_tokens: modelRecord.max_tokens || 2000,
       };
+      if (modelRecord.enable_thinking) body.enable_thinking = true;
       if (stream) body.stream = true;
 
       const resp = await fetchApi(url, {
@@ -118,7 +191,7 @@ router.post('/external/chat', async (req, res) => {
       });
       if (!resp.ok) {
         const t = await resp.text().catch(() => '');
-        await logError(resp.status, `AI外部调用失败: key=${apiKey.name} model=${modelRecord.model} upstream=${resp.status} ${t.substring(0, 100)}`);
+        await logError(resp.status, `AI外部调用失败: key=${apiKey?.name || 'admin'} model=${modelRecord.model} upstream=${resp.status} ${t.substring(0, 100)}`);
         return res.status(resp.status).json({ code: resp.status, msg: t.substring(0, 200) });
       }
 

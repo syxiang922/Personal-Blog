@@ -146,43 +146,6 @@ onMounted(() => {
 })
 </script>
 
-<style scoped>
-.page-title {
-  font-size: 22px;
-  font-weight: 700;
-  margin-bottom: 24px;
-  color: var(--text);
-}
-.admin-card {
-  background: #fff;
-  border-radius: var(--radius);
-  padding: 24px;
-  box-shadow: var(--shadow);
-  border: 1px solid var(--border);
-}
-.toolbar {
-  margin-bottom: 20px;
-}
-.pagination-wrap {
-  display: flex;
-  justify-content: flex-end;
-  margin-top: 20px;
-}
-:deep(.el-table) {
-  border-radius: var(--radius-sm);
-  overflow: hidden;
-}
-:deep(.el-table th.el-table__cell) {
-  background: #f8fafc !important;
-  color: var(--text) !important;
-  font-weight: 600 !important;
-}
-:deep(.el-dialog) {
-  border-radius: var(--radius) !important;
-}
-:deep(.el-dialog__header) {
-  border-bottom: 1px solid var(--border);
-  padding-bottom: 16px;
-  margin-bottom: 16px;
-}
+<style scoped lang="scss">
+@use '../../assets/styles/admin.scss';
 </style>

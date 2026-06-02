@@ -47,9 +47,32 @@ exports.listByType = async (req, res) => {
     const { type } = req.params;
     if (!VALID_TYPES.includes(type)) return res.json({ code: 400, msg: '无效日志类型' });
 
-    const { page = 1, pageSize = 20 } = req.query;
+    const { page = 1, pageSize = 20, keyword, ip, responseCode, apiId, startDate, endDate } = req.query;
+    const where = { type };
+
+    if (keyword) {
+      where[Op.or] = [
+        { detail: { [Op.like]: `%${keyword}%` } },
+        { request_params: { [Op.like]: `%${keyword}%` } },
+      ];
+    }
+    if (ip) where.ip = { [Op.like]: `%${ip}%` };
+    if (responseCode) where.response_code = +responseCode;
+    if (apiId) {
+      if (apiId === 'ai') {
+        where.detail = { [Op.like]: '%AI外部调用%' };
+      } else {
+        where.api_id = +apiId;
+      }
+    }
+    if (startDate || endDate) {
+      where.createdAt = {};
+      if (startDate) where.createdAt[Op.gte] = new Date(startDate);
+      if (endDate) where.createdAt[Op.lte] = new Date(endDate);
+    }
+
     const { count, rows } = await db.ApiLog.findAndCountAll({
-      where: { type }, order: [['createdAt', 'DESC']],
+      where, order: [['createdAt', 'DESC']],
       limit: +pageSize, offset: (page - 1) * pageSize,
       include: [
         { model: db.Api, as: 'api', attributes: ['id', 'name', 'slug'] },

@@ -4,7 +4,10 @@
     <div class="admin-card">
       <div class="toolbar">
         <el-button type="primary" @click="handleAdd">新增账号</el-button>
-        <el-input v-model="search" placeholder="搜索用户名/昵称/手机号..." style="width: 260px" clearable @clear="loadData" @keyup.enter="loadData" />
+        <div class="toolbar-search">
+          <el-icon class="search-icon"><Search /></el-icon>
+          <el-input v-model="search" placeholder="搜索用户名/昵称/手机号..." style="width: 260px" clearable @clear="loadData" @keyup.enter="loadData" />
+        </div>
       </div>
       <el-table :data="list" v-loading="loading" stripe>
         <el-table-column prop="id" label="ID" width="70" />
@@ -81,6 +84,7 @@
 import { ref, onMounted } from 'vue'
 import { getAccounts, createAccount, updateAccount, deleteAccount, resetPassword, getRoles } from '../../api'
 import { ElMessage, ElMessageBox } from 'element-plus'
+import { Search } from '@element-plus/icons-vue'
 
 const list = ref([])
 const roles = ref([])
@@ -151,46 +155,6 @@ const handleDelete = async (row) => {
 onMounted(() => { loadData(); loadRoles() })
 </script>
 
-<style scoped>
-.page-title {
-  font-size: 22px;
-  font-weight: 700;
-  margin-bottom: 24px;
-  color: var(--text);
-}
-.admin-card {
-  background: #fff;
-  border-radius: var(--radius);
-  padding: 24px;
-  box-shadow: var(--shadow);
-  border: 1px solid var(--border);
-}
-.toolbar {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 20px;
-}
-.pagination-wrap {
-  display: flex;
-  justify-content: flex-end;
-  margin-top: 20px;
-}
-:deep(.el-table) {
-  border-radius: var(--radius-sm);
-  overflow: hidden;
-}
-:deep(.el-table th.el-table__cell) {
-  background: #f8fafc !important;
-  color: var(--text) !important;
-  font-weight: 600 !important;
-}
-:deep(.el-dialog) {
-  border-radius: var(--radius) !important;
-}
-:deep(.el-dialog__header) {
-  border-bottom: 1px solid var(--border);
-  padding-bottom: 16px;
-  margin-bottom: 16px;
-}
+<style scoped lang="scss">
+@use '../../assets/styles/admin.scss';
 </style>

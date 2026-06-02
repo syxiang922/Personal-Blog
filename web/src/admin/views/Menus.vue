@@ -78,7 +78,7 @@
           <el-switch v-model="form.is_group" />
         </el-form-item>
         <el-form-item label="可见">
-          <el-switch v-model="form.is_visible" />
+          <el-switch v-model="form.is_visible" :active-value="1" :inactive-value="0" />
         </el-form-item>
       </el-form>
       <template #footer>
@@ -178,17 +178,10 @@ const handleDelete = async (row) => {
 onMounted(loadData)
 </script>
 
-<style scoped>
-.page-title { font-size: 22px; font-weight: 700; margin-bottom: 24px; color: var(--text); }
-.admin-card { background: #fff; border-radius: var(--radius); padding: 24px; box-shadow: var(--shadow); border: 1px solid var(--border); }
-.toolbar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; }
+<style scoped lang="scss">
+@use '../../assets/styles/admin.scss';
+
 .toolbar-left { display: flex; align-items: center; gap: 16px; }
-.text-muted { color: #9ca3af; }
-.path-code { background: #f1f5f9; padding: 2px 8px; border-radius: 4px; font-size: 12px; color: #6366f1; }
 .group-tag { margin-left: 8px; }
-:deep(.el-table) { border-radius: var(--radius-sm); overflow: hidden; }
-:deep(.el-table th.el-table__cell) { background: #f8fafc !important; color: var(--text) !important; font-weight: 600 !important; }
-:deep(.el-dialog) { border-radius: var(--radius) !important; }
-:deep(.el-dialog__header) { border-bottom: 1px solid var(--border); padding-bottom: 16px; margin-bottom: 16px; }
 :deep(.el-table__expand-icon) { font-size: 14px; }
 </style>

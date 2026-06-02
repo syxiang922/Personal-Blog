@@ -30,11 +30,12 @@ const routes = [
       { path: 'config', name: 'AdminConfig', component: () => import('../admin/views/Config.vue') },
       { path: 'accounts', name: 'AdminAccounts', component: () => import('../admin/views/Accounts.vue') },
       { path: 'roles', name: 'AdminRoles', component: () => import('../admin/views/Roles.vue') },
-      { path: 'bazi', name: 'AdminBazi', component: () => import('../views/bazi/Index.vue') },
+      { path: 'bazi', name: 'AdminBazi', component: () => import('../admin/views/Bazi.vue') },
       { path: 'meihua', name: 'AdminMeihua', component: () => import('../admin/views/Xuanxue.vue') },
       { path: 'liuyao', name: 'AdminLiuyao', component: () => import('../admin/views/Xuanxue.vue') },
       { path: 'ziwei', name: 'AdminZiwei', component: () => import('../views/ziwei/Index.vue') },
       { path: 'ai-models', name: 'AdminAIModels', component: () => import('../admin/views/AIModels.vue') },
+      { path: 'skills', name: 'AdminSkills', component: () => import('../admin/views/Skills.vue') },
     ],
   },
 ]

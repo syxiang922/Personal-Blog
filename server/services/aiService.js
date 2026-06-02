@@ -11,6 +11,8 @@ async function getConfig() {
         model: defaultModel.model,
         temperature: defaultModel.temperature,
         maxTokens: defaultModel.max_tokens,
+        enableThinking: !!defaultModel.enable_thinking,
+        systemPrompt: defaultModel.system_prompt || '',
       };
     }
     const anyModel = await db.AiModel.findOne({ where: { is_active: 1 }, order: [['sort_order', 'ASC']] });
@@ -21,6 +23,8 @@ async function getConfig() {
         model: anyModel.model,
         temperature: anyModel.temperature,
         maxTokens: anyModel.max_tokens,
+        enableThinking: !!anyModel.enable_thinking,
+        systemPrompt: anyModel.system_prompt || '',
       };
     }
   }
@@ -80,6 +84,7 @@ async function callAI(systemPrompt, userPrompt) {
       temperature: config.temperature || 0.9,
       max_tokens: config.maxTokens || 2000,
     };
+    if (config.enableThinking) body.enable_thinking = true;
 
     resp = await fetch(config.endpoint, {
       method: 'POST',
@@ -171,6 +176,7 @@ async function callAIStream(systemPrompt, userPrompt, onChunk) {
     max_tokens: config.maxTokens || 2000,
     stream: true,
   };
+  if (config.enableThinking) body.enable_thinking = true;
 
   const resp = await fetch(config.endpoint, {
     method: 'POST',

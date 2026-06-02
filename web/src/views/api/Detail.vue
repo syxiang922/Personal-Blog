@@ -87,7 +87,10 @@ headers = {
 
       <section class="section try-it">
         <h3><span class="section-icon">🧪</span> 在线测试</h3>
-        <div class="try-form">
+        <el-alert v-if="api.need_sign" type="warning" :closable="false" show-icon style="margin-bottom:16px">
+          <template #title>该接口需要签名验证，在线测试仅适用于开放接口</template>
+        </el-alert>
+        <div class="try-form" v-if="!api.need_sign">
           <div v-for="p in (api.params_info || [])" :key="p.name" class="try-field">
             <label>{{ p.name }}:</label>
             <el-input v-model="testParams[p.name]" :placeholder="p.desc" size="small" />
@@ -126,10 +129,12 @@ async function tryApi() {
   try {
     const params = { ...testParams }
     Object.keys(params).forEach(k => { if (!params[k]) delete params[k] })
-    const res = await axios.get('/api/service/calendar', { params })
+    const method = (api.value.method || 'GET').toLowerCase()
+    const endpoint = api.value.endpoint || '/api/service/calendar'
+    const res = await axios({ method, url: endpoint, [method === 'get' ? 'params' : 'data']: params })
     testResult.value = res.data
   } catch (e) {
-    testResult.value = { error: e.message }
+    testResult.value = e.response?.data || { error: e.message }
   } finally { testing.value = false }
 }
 

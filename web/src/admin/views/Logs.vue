@@ -2,6 +2,28 @@
   <div>
     <h2 class="page-title">{{ pageTitle }}</h2>
     <div class="admin-card">
+      <div class="filter-bar">
+        <el-input v-model="filters.keyword" placeholder="搜索详情/参数..." clearable prefix-icon="Search" class="filter-input" @keyup.enter="handleSearch" @clear="handleSearch" />
+        <el-input v-model="filters.ip" placeholder="IP 地址" clearable class="filter-short" @keyup.enter="handleSearch" @clear="handleSearch" />
+        <el-select v-model="filters.responseCode" placeholder="状态码" clearable class="filter-short" @change="handleSearch" v-if="logType === 'api'">
+          <el-option :value="200" label="200" />
+          <el-option :value="400" label="400" />
+          <el-option :value="401" label="401" />
+          <el-option :value="403" label="403" />
+          <el-option :value="404" label="404" />
+          <el-option :value="429" label="429" />
+          <el-option :value="500" label="500" />
+        </el-select>
+        <el-select v-model="filters.apiId" placeholder="接口分类" clearable class="filter-mid" @change="handleSearch" v-if="logType === 'api'">
+          <el-option v-for="a in apiList" :key="a.id" :label="a.name" :value="a.id" />
+          <el-option :value="'ai'" label="AI外部调用" />
+        </el-select>
+        <el-date-picker v-model="filters.dateRange" type="daterange" range-separator="-" start-placeholder="开始" end-placeholder="结束" value-format="YYYY-MM-DD" style="width:240px" @change="handleSearch" />
+        <div class="filter-actions">
+          <el-button type="primary" @click="handleSearch">搜索</el-button>
+          <el-button @click="handleReset">重置</el-button>
+        </div>
+      </div>
       <el-table :data="list" v-loading="loading" stripe>
         <el-table-column prop="id" label="ID" width="70" />
         <el-table-column label="详情" min-width="200">
@@ -60,9 +82,10 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, watch } from 'vue'
+import { ref, computed, reactive, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import { getLogsByType } from '../../api'
+import { getLogsByType, getAdminApis } from '../../api'
+import { Search } from '@element-plus/icons-vue'
 
 const route = useRoute()
 
@@ -71,6 +94,15 @@ const loading = ref(false)
 const page = ref(1)
 const pageSize = 15
 const total = ref(0)
+const apiList = ref([])
+
+const filters = reactive({
+  keyword: '',
+  ip: '',
+  responseCode: '',
+  apiId: '',
+  dateRange: null,
+})
 
 const logType = computed(() => route.params.type || '')
 
@@ -106,11 +138,32 @@ const formatTime = (t) => {
   return new Date(t).toLocaleString('zh-CN', { hour12: false })
 }
 
+const loadApiList = async () => {
+  try {
+    const res = await getAdminApis({ pageSize: 100 })
+    if (res.code === 200) apiList.value = (res.data.list || res.data.rows || []).filter(a => a.slug !== 'log')
+  } catch {}
+}
+
+const buildParams = () => {
+  const params = { page: page.value, pageSize }
+  if (filters.keyword) params.keyword = filters.keyword
+  if (filters.ip) params.ip = filters.ip
+  if (filters.responseCode) params.responseCode = filters.responseCode
+  if (filters.apiId) params.apiId = filters.apiId
+  if (filters.dateRange && filters.dateRange.length === 2) {
+    params.startDate = filters.dateRange[0]
+    params.endDate = filters.dateRange[1]
+  }
+  return params
+}
+
 const loadData = async () => {
   if (!logType.value) return
+  if (logType.value === 'api') loadApiList()
   loading.value = true
   try {
-    const res = await getLogsByType(logType.value, { page: page.value, pageSize })
+    const res = await getLogsByType(logType.value, buildParams())
     if (res.code === 200) {
       list.value = res.data.list || []
       total.value = res.data.total || 0
@@ -120,40 +173,66 @@ const loadData = async () => {
   }
 }
 
-watch(() => route.params.type, () => {
+const handleSearch = () => {
   page.value = 1
   loadData()
+}
+
+const handleReset = () => {
+  filters.keyword = ''
+  filters.ip = ''
+  filters.responseCode = ''
+  filters.apiId = ''
+  filters.dateRange = null
+  page.value = 1
+  loadData()
+}
+
+watch(() => route.params.type, () => {
+  handleReset()
 }, { immediate: true })
+
+watch(logType, (val) => {
+  if (val === 'api') loadApiList()
+})
 </script>
 
-<style scoped>
-.page-title {
-  font-size: 22px;
-  font-weight: 700;
-  margin-bottom: 24px;
-  color: var(--text);
-}
-.admin-card {
-  background: #fff;
-  border-radius: var(--radius);
-  padding: 24px;
-  box-shadow: var(--shadow);
-  border: 1px solid var(--border);
-}
-.pagination-wrap {
+<style scoped lang="scss">
+@use '../../assets/styles/admin.scss';
+
+.filter-bar {
   display: flex;
-  justify-content: flex-end;
-  margin-top: 20px;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 20px;
+  padding: 16px 20px;
+  background: linear-gradient(135deg, #f8fafc, #f1f5f9);
+  border-radius: var(--radius);
+  border: 1px solid #e2e8f0;
+  align-items: center;
+
+  :deep(.el-input__wrapper),
+  :deep(.el-select__wrapper) {
+    border-radius: 8px;
+    box-shadow: 0 0 0 1px #e2e8f0 inset;
+    transition: all 0.2s;
+
+    &:hover {
+      box-shadow: 0 0 0 1px #c7d2fe inset;
+    }
+
+    &.is-focus {
+      box-shadow: 0 0 0 2px #6366f1 inset;
+    }
+  }
 }
-.path-code {
-  background: #f1f5f9;
-  padding: 2px 8px;
-  border-radius: 4px;
-  font-size: 12px;
-  color: #6366f1;
-}
-.text-muted {
-  color: #9ca3af;
+.filter-input { width: 220px; }
+.filter-short { width: 120px; }
+.filter-mid { width: 160px; }
+.filter-actions {
+  margin-left: auto;
+  display: flex;
+  gap: 8px;
 }
 .level-tag {
   margin-right: 6px;
@@ -168,13 +247,7 @@ watch(() => route.params.type, () => {
   color: #64748b;
   word-break: break-all;
 }
-:deep(.el-table) {
-  border-radius: var(--radius-sm);
-  overflow: hidden;
-}
-:deep(.el-table th.el-table__cell) {
-  background: #f8fafc !important;
-  color: var(--text) !important;
-  font-weight: 600 !important;
+:deep(.el-date-editor--daterange) {
+  width: 240px !important;
 }
 </style>

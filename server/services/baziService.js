@@ -13,6 +13,22 @@ const ZHI_CANGGAN = {
   '申': ['庚', '壬', '戊'], '酉': ['辛'], '戌': ['戊', '辛', '丁'], '亥': ['壬', '甲'],
 };
 
+const NAYIN_TABLE = [
+  '海中金','海中金','炉中火','炉中火','大林木','大林木','路旁土','路旁土','剑锋金','剑锋金',
+  '山头火','山头火','涧下水','涧下水','城头土','城头土','白蜡金','白蜡金','杨柳木','杨柳木',
+  '泉中水','泉中水','屋上土','屋上土','霹雳火','霹雳火','松柏木','松柏木','长流水','长流水',
+  '砂石金','砂石金','山下火','山下火','平地木','平地木','壁上土','壁上土','金箔金','金箔金',
+  '覆灯火','覆灯火','天河水','天河水','大驿土','大驿土','钗钏金','钗钏金','桑柘木','桑柘木',
+  '大溪水','大溪水','沙中土','沙中土','天上火','天上火','石榴木','石榴木','大海水','大海水',
+];
+
+function getNayin(gan, zhi) {
+  const ganIdx = TIAN_GAN.indexOf(gan);
+  const zhiIdx = DI_ZHI.indexOf(zhi);
+  if (ganIdx < 0 || zhiIdx < 0) return '';
+  return NAYIN_TABLE[ganIdx * 6 + Math.floor(zhiIdx / 2)] || '';
+}
+
 const SHISHEN_NAME = ['比肩', '劫财', '食神', '伤官', '偏财', '正财', '七杀', '正官', '偏印', '正印'];
 
 function getShiShen(dayGan, targetGan) {
@@ -326,10 +342,10 @@ exports.calculate = async (req, res) => {
     const hourGZ = getHourGanZhi(dayGZ.ganIndex, adjHour);
 
     const bazi = {
-      year: { gan: yearGZ.gan, zhi: yearGZ.zhi, ganIndex: yearGZ.ganIndex, zhiIndex: yearGZ.zhiIndex, kong: getKongWang(yearGZ.ganIndex, yearGZ.zhiIndex), shensha: getShenSha(yearGZ.gan, yearGZ.zhi, yearGZ.ganIndex, yearGZ.zhiIndex, yearGZ.zhi) },
-      month: { gan: monthGZ.gan, zhi: monthGZ.zhi, ganIndex: monthGZ.ganIndex, zhiIndex: monthGZ.zhiIndex, kong: getKongWang(monthGZ.ganIndex, monthGZ.zhiIndex), shensha: getShenSha(monthGZ.gan, monthGZ.zhi, monthGZ.ganIndex, monthGZ.zhiIndex, yearGZ.zhi) },
-      day: { gan: dayGZ.gan, zhi: dayGZ.zhi, ganIndex: dayGZ.ganIndex, zhiIndex: dayGZ.zhiIndex, kong: getKongWang(dayGZ.ganIndex, dayGZ.zhiIndex), shensha: getShenSha(dayGZ.gan, dayGZ.zhi, dayGZ.ganIndex, dayGZ.zhiIndex, yearGZ.zhi) },
-      hour: { gan: hourGZ.gan, zhi: hourGZ.zhi, ganIndex: hourGZ.ganIndex, zhiIndex: hourGZ.zhiIndex, kong: getKongWang(hourGZ.ganIndex, hourGZ.zhiIndex), shensha: getShenSha(hourGZ.gan, hourGZ.zhi, hourGZ.ganIndex, hourGZ.zhiIndex, yearGZ.zhi) },
+      year: { gan: yearGZ.gan, zhi: yearGZ.zhi, ganIndex: yearGZ.ganIndex, zhiIndex: yearGZ.zhiIndex, nayin: getNayin(yearGZ.gan, yearGZ.zhi), kong: getKongWang(yearGZ.ganIndex, yearGZ.zhiIndex), shensha: getShenSha(yearGZ.gan, yearGZ.zhi, yearGZ.ganIndex, yearGZ.zhiIndex, yearGZ.zhi) },
+      month: { gan: monthGZ.gan, zhi: monthGZ.zhi, ganIndex: monthGZ.ganIndex, zhiIndex: monthGZ.zhiIndex, nayin: getNayin(monthGZ.gan, monthGZ.zhi), kong: getKongWang(monthGZ.ganIndex, monthGZ.zhiIndex), shensha: getShenSha(monthGZ.gan, monthGZ.zhi, monthGZ.ganIndex, monthGZ.zhiIndex, yearGZ.zhi) },
+      day: { gan: dayGZ.gan, zhi: dayGZ.zhi, ganIndex: dayGZ.ganIndex, zhiIndex: dayGZ.zhiIndex, nayin: getNayin(dayGZ.gan, dayGZ.zhi), kong: getKongWang(dayGZ.ganIndex, dayGZ.zhiIndex), shensha: getShenSha(dayGZ.gan, dayGZ.zhi, dayGZ.ganIndex, dayGZ.zhiIndex, yearGZ.zhi) },
+      hour: { gan: hourGZ.gan, zhi: hourGZ.zhi, ganIndex: hourGZ.ganIndex, zhiIndex: hourGZ.zhiIndex, nayin: getNayin(hourGZ.gan, hourGZ.zhi), kong: getKongWang(hourGZ.ganIndex, hourGZ.zhiIndex), shensha: getShenSha(hourGZ.gan, hourGZ.zhi, hourGZ.ganIndex, hourGZ.zhiIndex, yearGZ.zhi) },
     };
 
     const shiShen = {};

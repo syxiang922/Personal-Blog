@@ -13,6 +13,8 @@ module.exports = (sequelize, DataTypes) => {
     is_default: { type: DataTypes.TINYINT, defaultValue: 0 },
     is_active: { type: DataTypes.TINYINT, defaultValue: 1 },
     sort_order: { type: DataTypes.INTEGER, defaultValue: 0 },
+    system_prompt: { type: DataTypes.TEXT('long'), defaultValue: null },
+    enable_thinking: { type: DataTypes.TINYINT, defaultValue: 0 },
     remark: { type: DataTypes.STRING(500) },
   }, {
     tableName: 'ai_models',

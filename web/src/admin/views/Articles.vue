@@ -4,16 +4,19 @@
     <div class="admin-card">
       <div class="toolbar">
         <el-button type="primary" @click="handleAdd">新增文章</el-button>
-        <el-input v-model="search" placeholder="搜索文章..." style="width: 240px" clearable @clear="loadData" @keyup.enter="loadData" />
+        <div class="toolbar-search">
+          <el-icon class="search-icon"><Search /></el-icon>
+          <el-input v-model="search" placeholder="搜索文章..." style="width: 240px" clearable @clear="loadData" @keyup.enter="loadData" />
+        </div>
       </div>
       <el-table :data="list" v-loading="loading" stripe>
         <el-table-column prop="id" label="ID" width="70" />
         <el-table-column prop="title" label="标题" min-width="200" show-overflow-tooltip />
         <el-table-column prop="category" label="分类" width="100" />
-        <el-table-column prop="status" label="状态" width="90">
+        <el-table-column prop="is_published" label="状态" width="90">
           <template #default="{ row }">
-            <el-tag :type="row.status === 'published' ? 'success' : 'info'" size="small">
-              {{ row.status === 'published' ? '已发布' : '草稿' }}
+            <el-tag :type="row.is_published ? 'success' : 'info'" size="small">
+              {{ row.is_published ? '已发布' : '草稿' }}
             </el-tag>
           </template>
         </el-table-column>
@@ -39,9 +42,9 @@
           <el-input v-model="form.category" />
         </el-form-item>
         <el-form-item label="状态">
-          <el-select v-model="form.status" style="width: 100%">
-            <el-option label="已发布" value="published" />
-            <el-option label="草稿" value="draft" />
+          <el-select v-model="form.is_published" style="width: 100%">
+            <el-option label="已发布" :value="1" />
+            <el-option label="草稿" :value="0" />
           </el-select>
         </el-form-item>
         <el-form-item label="内容">
@@ -60,6 +63,7 @@
 import { ref, onMounted } from 'vue'
 import { getAdminArticles, createArticle, updateArticle, deleteArticle } from '../../api'
 import { ElMessage, ElMessageBox } from 'element-plus'
+import { Search } from '@element-plus/icons-vue'
 
 const list = ref([])
 const loading = ref(false)
@@ -84,7 +88,7 @@ const loadData = async () => {
 }
 
 const handleAdd = () => {
-  form.value = { title: '', category: '', status: 'draft', content: '' }
+  form.value = { title: '', category: '', is_published: 0, content: '' }
   dialogVisible.value = true
 }
 
@@ -114,46 +118,6 @@ const handleDelete = async (row) => {
 onMounted(loadData)
 </script>
 
-<style scoped>
-.page-title {
-  font-size: 22px;
-  font-weight: 700;
-  margin-bottom: 24px;
-  color: var(--text);
-}
-.admin-card {
-  background: #fff;
-  border-radius: var(--radius);
-  padding: 24px;
-  box-shadow: var(--shadow);
-  border: 1px solid var(--border);
-}
-.toolbar {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 20px;
-}
-.pagination-wrap {
-  display: flex;
-  justify-content: flex-end;
-  margin-top: 20px;
-}
-:deep(.el-table) {
-  border-radius: var(--radius-sm);
-  overflow: hidden;
-}
-:deep(.el-table th.el-table__cell) {
-  background: #f8fafc !important;
-  color: var(--text) !important;
-  font-weight: 600 !important;
-}
-:deep(.el-dialog) {
-  border-radius: var(--radius) !important;
-}
-:deep(.el-dialog__header) {
-  border-bottom: 1px solid var(--border);
-  padding-bottom: 16px;
-  margin-bottom: 16px;
-}
+<style scoped lang="scss">
+@use '../../assets/styles/admin.scss';
 </style>

@@ -4,7 +4,10 @@
     <div class="admin-card">
       <div class="toolbar">
         <el-button type="primary" @click="handleAdd">新增接口</el-button>
-        <el-input v-model="search" placeholder="搜索接口..." style="width: 240px" clearable @clear="loadData" @keyup.enter="loadData" />
+        <div class="toolbar-search">
+          <el-icon class="search-icon"><Search /></el-icon>
+          <el-input v-model="search" placeholder="搜索接口..." style="width: 240px" clearable @clear="loadData" @keyup.enter="loadData" />
+        </div>
       </div>
       <el-table :data="list" v-loading="loading" stripe>
         <el-table-column prop="id" label="ID" width="60" />
@@ -118,6 +121,7 @@
 import { ref, onMounted } from 'vue'
 import { getAdminApis, createApi, updateApi, deleteApi, toggleApiActive } from '../../api'
 import { ElMessage, ElMessageBox } from 'element-plus'
+import { Search } from '@element-plus/icons-vue'
 
 const list = ref([])
 const loading = ref(false)
@@ -211,20 +215,13 @@ const handleDelete = async (row) => {
 onMounted(loadData)
 </script>
 
-<style scoped>
-.page-title { font-size: 22px; font-weight: 700; margin-bottom: 24px; color: var(--text); }
-.admin-card { background: #fff; border-radius: var(--radius); padding: 24px; box-shadow: var(--shadow); border: 1px solid var(--border); }
-.toolbar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; }
-.pagination-wrap { display: flex; justify-content: flex-end; margin-top: 20px; }
-.text-muted { color: #9ca3af; }
+<style scoped lang="scss">
+@use '../../assets/styles/admin.scss';
+
 .sign-hint { margin-top: 8px; }
 .sign-hint p { font-size: 12px; color: #6b7280; margin: 0; }
 .secret-box { background: #0f172a; color: #22d3ee; padding: 12px 16px; border-radius: 8px; font-family: monospace; word-break: break-all; margin-top: 8px; font-size: 13px; }
 .sign-doc { margin-top: 16px; }
 .sign-doc h4 { font-size: 14px; margin-bottom: 8px; color: var(--text); }
 .sign-code { background: #f8fafc; border: 1px solid var(--border); border-radius: 8px; padding: 12px; font-size: 12px; line-height: 1.8; white-space: pre-wrap; color: var(--text-secondary); margin: 0; }
-:deep(.el-table) { border-radius: var(--radius-sm); overflow: hidden; }
-:deep(.el-table th.el-table__cell) { background: #f8fafc !important; color: var(--text) !important; font-weight: 600 !important; }
-:deep(.el-dialog) { border-radius: var(--radius) !important; }
-:deep(.el-dialog__header) { border-bottom: 1px solid var(--border); padding-bottom: 16px; margin-bottom: 16px; }
 </style>

@@ -126,10 +126,17 @@ exports.test = async (req, res) => {
 
 exports.listKeys = async (req, res) => {
   try {
+    const today = new Date().toISOString().slice(0, 10);
     const keys = await db.AiApiKey.findAll({
       order: [['id', 'DESC']],
     });
-    res.json({ code: 200, data: keys });
+    const result = keys.map(k => {
+      const obj = k.toJSON();
+      const usageDate = obj.last_used_at ? new Date(obj.last_used_at).toISOString().slice(0, 10) : null;
+      if (usageDate !== today) obj.usage_count = 0;
+      return obj;
+    });
+    res.json({ code: 200, data: result });
   } catch (e) {
     res.json({ code: 500, msg: e.message });
   }
@@ -147,6 +154,7 @@ exports.createKey = async (req, res) => {
       key_prefix: keyPrefix,
       allowed_models: req.body.allowed_models || null,
       rate_limit_per_day: req.body.rate_limit_per_day || 100,
+      total_limit: req.body.total_limit || 0,
       expires_at: req.body.expires_at || null,
       remark: req.body.remark || '',
       is_active: req.body.is_active !== undefined ? req.body.is_active : 1,

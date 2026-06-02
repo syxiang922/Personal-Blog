@@ -67,9 +67,11 @@
             <span v-else class="text-muted">全部</span>
           </template>
         </el-table-column>
-        <el-table-column prop="rate_limit_per_day" label="日限额" width="80" />
-        <el-table-column label="已用/总量" width="100">
+        <el-table-column label="今日/日限" width="100">
           <template #default="{ row }">{{ row.usage_count || 0 }} / {{ row.rate_limit_per_day }}</template>
+        </el-table-column>
+        <el-table-column label="累计/总量" width="110">
+          <template #default="{ row }">{{ row.total_used || 0 }} / {{ row.total_limit > 0 ? row.total_limit : '∞' }}</template>
         </el-table-column>
         <el-table-column label="过期时间" width="110">
           <template #default="{ row }">
@@ -115,13 +117,20 @@
           <el-slider v-model="modelForm.temperature" :min="0" :max="2" :step="0.1" show-input style="max-width:400px" />
         </el-form-item>
         <el-form-item label="最大 Token">
-          <el-input-number v-model="modelForm.max_tokens" :min="256" :max="32768" :step="256" />
+          <el-input-number v-model="modelForm.max_tokens" :min="256" :max="1000000" :step="256" />
+        </el-form-item>
+        <el-form-item label="深度思考">
+          <el-switch v-model="modelForm.enable_thinking" :active-value="1" :inactive-value="0" />
+          <span class="hint-text" style="margin-left:8px">启用后，AI会先进行推理再回答</span>
         </el-form-item>
         <el-form-item label="设为默认">
           <el-switch v-model="modelForm.is_default" :active-value="1" :inactive-value="0" />
         </el-form-item>
         <el-form-item label="启用">
           <el-switch v-model="modelForm.is_active" :active-value="1" :inactive-value="0" />
+        </el-form-item>
+        <el-form-item label="系统提示词">
+          <el-input v-model="modelForm.system_prompt" type="textarea" :rows="5" placeholder="留空则使用默认提示词。支持 Markdown 格式，作为 AI 对话的 system message 注入" />
         </el-form-item>
         <el-form-item label="备注">
           <el-input v-model="modelForm.remark" type="textarea" :rows="2" />
@@ -145,6 +154,10 @@
         </el-form-item>
         <el-form-item label="日限额">
           <el-input-number v-model="keyForm.rate_limit_per_day" :min="1" :max="100000" />
+        </el-form-item>
+        <el-form-item label="总量限制">
+          <el-input-number v-model="keyForm.total_limit" :min="0" :max="99999999" />
+          <span class="text-muted" style="margin-left:8px">0 = 不限制</span>
         </el-form-item>
         <el-form-item label="过期时间">
           <el-date-picker v-model="keyForm.expires_at" type="datetime" placeholder="留空=永不过期" style="width:100%" />
@@ -214,7 +227,7 @@ const loadKeys = async () => {
 }
 
 const handleAddModel = () => {
-  modelForm.value = { name: '', provider: 'openai', model: '', endpoint: '', api_key: '', temperature: 0.9, max_tokens: 2000, is_default: 0, is_active: 1, sort_order: 0, remark: '' }
+  modelForm.value = { name: '', provider: 'openai', model: '', endpoint: '', api_key: '', temperature: 0.9, max_tokens: 2000, is_default: 0, is_active: 1, sort_order: 0, enable_thinking: 0, system_prompt: '', remark: '' }
   modelDialogVisible.value = true
 }
 
@@ -272,7 +285,7 @@ const handleDeleteModel = async (row) => {
 }
 
 const handleAddKey = () => {
-  keyForm.value = { name: '', allowed_models: [], rate_limit_per_day: 100, expires_at: null, is_active: 1, remark: '' }
+  keyForm.value = { name: '', allowed_models: [], rate_limit_per_day: 100, total_limit: 0, expires_at: null, is_active: 1, remark: '' }
   keyDialogVisible.value = true
 }
 
@@ -320,18 +333,11 @@ const copyKey = () => {
 onMounted(() => { loadModels(); loadKeys() })
 </script>
 
-<style scoped>
-.page-title { font-size: 22px; font-weight: 700; margin-bottom: 24px; color: var(--text); }
-.admin-card { background: #fff; border-radius: var(--radius); padding: 24px; box-shadow: var(--shadow); border: 1px solid var(--border); }
-.toolbar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; }
-.text-muted { color: #9ca3af; }
-.path-code { background: #f1f5f9; padding: 2px 8px; border-radius: 4px; font-size: 12px; color: #6366f1; }
+<style scoped lang="scss">
+@use '../../assets/styles/admin.scss';
+
 .key-code { background: #fef3c7; padding: 2px 8px; border-radius: 4px; font-size: 12px; color: #92400e; }
 .model-tag { margin-right: 4px; margin-bottom: 2px; }
 .hint-text { color: #6b7280; font-size: 13px; margin: 0; }
 .created-key { background: #1e293b; color: #22d3ee; padding: 12px 16px; border-radius: 8px; font-family: monospace; word-break: break-all; margin-top: 8px; font-size: 14px; }
-:deep(.el-table) { border-radius: var(--radius-sm); overflow: hidden; }
-:deep(.el-table th.el-table__cell) { background: #f8fafc !important; color: var(--text) !important; font-weight: 600 !important; }
-:deep(.el-dialog) { border-radius: var(--radius) !important; }
-:deep(.el-dialog__header) { border-bottom: 1px solid var(--border); padding-bottom: 16px; margin-bottom: 16px; }
 </style>

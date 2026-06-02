@@ -29,6 +29,8 @@ app.use('/api/roles', require('./routes/roles'));
 app.use('/api/accounts', require('./routes/accounts'));
 app.use('/api/xuanxue', require('./routes/xuanxue'));
 app.use('/api/ai', require('./routes/ai'));
+app.use('/api', require('./routes/skill'));
+app.use('/api/dashboard', require('./routes/dashboard'));
 
 app.use((err, req, res, next) => {
   console.error(err.stack);
@@ -69,7 +71,7 @@ console.log('数据库同步完成');
         {
           name: 'super_admin', display_name: '超级管理员',
           description: '拥有系统全部权限',
-          permissions: ['dashboard', 'article', 'api', 'comment', 'menu', 'member', 'log', 'config', 'account', 'role', 'xuanxue', 'bazi', 'meihua', 'liuyao', 'ziwei', 'ai_model'],
+          permissions: ['dashboard', 'article', 'api', 'comment', 'menu', 'member', 'log', 'config', 'account', 'role', 'xuanxue', 'bazi', 'meihua', 'liuyao', 'ziwei', 'ai_model', 'skill'],
           status: 1, sort_order: 0,
         },
         {
@@ -132,6 +134,7 @@ console.log('数据库同步完成');
         { name: '六爻解析', path: '/admin/liuyao', icon: 'Grid', sort_order: 15, type: 'admin', permission: 'liuyao', parent_id: 12 },
         { name: '紫微解析', path: '/admin/ziwei', icon: 'Compass', sort_order: 16, type: 'admin', permission: 'ziwei', parent_id: 12 },
         { name: 'AI模型管理', path: '/admin/ai-models', icon: 'Cpu', sort_order: 17, type: 'admin', permission: 'ai_model', parent_id: 0 },
+        { name: '技能管理', path: '/admin/skills', icon: 'Notebook', sort_order: 18, type: 'admin', permission: 'skill', parent_id: 0 },
       ]);
     } else {
       const logGroup = await db.Menu.findOne({ where: { name: '日志管理', type: 'admin', is_group: 1 } });
@@ -193,12 +196,17 @@ console.log('数据库同步完成');
         await db.Menu.create({ name: 'AI模型管理', path: '/admin/ai-models', icon: 'Cpu', sort_order: 17, type: 'admin', permission: 'ai_model', parent_id: 0 });
       }
 
+      const skillMenu = await db.Menu.findOne({ where: { path: '/admin/skills', type: 'admin' } });
+      if (!skillMenu) {
+        await db.Menu.create({ name: '技能管理', path: '/admin/skills', icon: 'Notebook', sort_order: 18, type: 'admin', permission: 'skill', parent_id: 0 });
+      }
+
     }
 
     const superAdmin = await db.Role.findOne({ where: { name: 'super_admin' } });
     if (superAdmin) {
       const perms = superAdmin.permissions || [];
-      const needed = ['xuanxue','bazi','meihua','liuyao','ziwei','ai_model'];
+      const needed = ['xuanxue','bazi','meihua','liuyao','ziwei','ai_model','skill'];
       let updated = false;
       for (const p of needed) {
         if (!perms.includes(p)) { perms.push(p); updated = true; }

@@ -1,5 +1,7 @@
 import http from './http'
 
+export const getDashboardStats = () => http.get('/dashboard/stats')
+
 export const getArticles = (params) => http.get('/articles', { params })
 export const getArticle = (id) => http.get(`/articles/${id}`)
 export const getAdminArticles = (params) => http.get('/articles/admin/list', { params })
