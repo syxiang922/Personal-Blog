@@ -10,7 +10,7 @@ async function getConfig() {
         apiKey: db.AiModel.decryptKey(defaultModel.api_key_encrypted),
         model: defaultModel.model,
         temperature: defaultModel.temperature,
-        maxTokens: defaultModel.max_tokens,
+        maxTokens: db.AiModel.normalizeMaxTokens(defaultModel.max_tokens),
         enableThinking: !!defaultModel.enable_thinking,
         systemPrompt: defaultModel.system_prompt || '',
       };
@@ -23,7 +23,7 @@ async function getConfig() {
         apiKey: db.AiModel.decryptKey(anyModel.api_key_encrypted),
         model: anyModel.model,
         temperature: anyModel.temperature,
-        maxTokens: anyModel.max_tokens,
+        maxTokens: db.AiModel.normalizeMaxTokens(anyModel.max_tokens),
         enableThinking: !!anyModel.enable_thinking,
         systemPrompt: anyModel.system_prompt || '',
       };

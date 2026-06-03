@@ -29,6 +29,9 @@ app.use('/api/roles', require('./routes/roles'));
 app.use('/api/accounts', require('./routes/accounts'));
 app.use('/api/xuanxue', require('./routes/xuanxue'));
 app.use('/api/ai', require('./routes/ai'));
+app.use('/api/email', require('./routes/email'));
+app.use('/api/upload', require('./routes/upload'));
+app.use('/api/card-keys', require('./routes/cardKeys'));
 app.use('/api', require('./routes/skill'));
 app.use('/api/dashboard', require('./routes/dashboard'));
 
@@ -145,6 +148,62 @@ console.log('数据库同步完成');
       }
     }
 
+    const baziHistoryTable = await sequelize.getQueryInterface().describeTable('bazi_history').catch(() => null);
+    if (baziHistoryTable && !baziHistoryTable.ai_session) {
+      await sequelize.getQueryInterface().addColumn('bazi_history', 'ai_session', {
+        type: sequelize.Sequelize.TEXT('long'),
+        allowNull: true,
+      });
+    }
+
+    const usersTable = await sequelize.getQueryInterface().describeTable('users').catch(() => null);
+    if (usersTable && !usersTable.xuanxue_daily_chart_limit) {
+      await sequelize.getQueryInterface().addColumn('users', 'xuanxue_daily_chart_limit', {
+        type: sequelize.Sequelize.INTEGER,
+        allowNull: false,
+        defaultValue: 2,
+      });
+    }
+    if (usersTable && !usersTable.xuanxue_daily_followup_limit) {
+      await sequelize.getQueryInterface().addColumn('users', 'xuanxue_daily_followup_limit', {
+        type: sequelize.Sequelize.INTEGER,
+        allowNull: false,
+        defaultValue: 2,
+      });
+    }
+    if (usersTable?.xuanxue_daily_chart_limit) {
+      await sequelize.getQueryInterface().changeColumn('users', 'xuanxue_daily_chart_limit', {
+        type: sequelize.Sequelize.INTEGER,
+        allowNull: false,
+        defaultValue: 2,
+      });
+    }
+    if (usersTable?.xuanxue_daily_followup_limit) {
+      await sequelize.getQueryInterface().changeColumn('users', 'xuanxue_daily_followup_limit', {
+        type: sequelize.Sequelize.INTEGER,
+        allowNull: false,
+        defaultValue: 2,
+      });
+    }
+
+    const [emailUniqueIndex] = await sequelize.query(
+      "SELECT INDEX_NAME FROM INFORMATION_SCHEMA.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'users' AND INDEX_NAME = 'users_email_unique'",
+      { type: sequelize.QueryTypes.SELECT }
+    ).catch(() => []);
+    if (!emailUniqueIndex || emailUniqueIndex.length === 0) {
+      const [emailDups] = await sequelize.query(
+        "SELECT email, COUNT(*) as cnt FROM users WHERE email IS NOT NULL AND email != '' GROUP BY email HAVING cnt > 1",
+        { type: sequelize.QueryTypes.SELECT }
+      ).catch(() => []);
+      if (!emailDups || emailDups.length === 0) {
+        await sequelize.getQueryInterface().addIndex('users', ['email'], {
+          name: 'users_email_unique',
+          unique: true,
+          where: { email: { [sequelize.Sequelize.Op.ne]: null } },
+        }).catch(() => {});
+      }
+    }
+
     const roleCount = await db.Role.count();
     if (roleCount === 0) {
       await db.Role.bulkCreate([
@@ -207,7 +266,9 @@ console.log('数据库同步完成');
         { name: '角色管理', path: '/admin/roles', icon: 'Key', sort_order: 8, type: 'admin', permission: 'role', parent_id: 6 },
         { name: '菜单管理', path: '/admin/menus', icon: 'Menu', sort_order: 9, type: 'admin', permission: 'menu', parent_id: 6 },
         { name: '会员管理', path: '/admin/members', icon: 'User', sort_order: 10, type: 'admin', permission: 'member', parent_id: 6 },
-        { name: '站点配置', path: '/admin/config', icon: 'Setting', sort_order: 11, type: 'admin', permission: 'config', parent_id: 0 },
+        { name: '站点配置', path: '', icon: 'Setting', sort_order: 11, type: 'admin', permission: null, parent_id: 0, is_group: 1 },
+        { name: '站点设置', path: '/admin/config', icon: 'Setting', sort_order: 111, type: 'admin', permission: 'config', parent_id: 11 },
+        { name: '邮箱验证', path: '/admin/email-config', icon: 'Message', sort_order: 112, type: 'admin', permission: 'config', parent_id: 11 },
         { name: '玄学世界', path: '', icon: 'Star', sort_order: 12, type: 'admin', permission: null, parent_id: 0, is_group: 1 },
         { name: '八字解析', path: '/admin/bazi', icon: 'Sunrise', sort_order: 13, type: 'admin', permission: 'bazi', parent_id: 12 },
         { name: '梅花解析', path: '/admin/meihua', icon: 'Flower', sort_order: 14, type: 'admin', permission: 'meihua', parent_id: 12 },
@@ -281,12 +342,57 @@ console.log('数据库同步完成');
         await db.Menu.create({ name: '技能管理', path: '/admin/skills', icon: 'Notebook', sort_order: 18, type: 'admin', permission: 'skill', parent_id: 0 });
       }
 
+      const cardKeyGroup = await db.Menu.findOne({ where: { name: '卡密仓库', type: 'admin', is_group: 1 } });
+      if (!cardKeyGroup) {
+        const last = await db.Menu.findOne({ where: { type: 'admin', parent_id: 0 }, order: [['sort_order', 'DESC']] });
+        const so = (last?.sort_order || 18) + 1;
+        await db.Menu.create({ name: '卡密仓库', path: '', icon: 'Key', sort_order: so, type: 'admin', permission: null, is_group: 1 });
+        await db.Menu.bulkCreate([
+          { name: '未使用卡密', path: '/admin/card-keys', icon: 'Ticket', sort_order: so * 10 + 1, type: 'admin', permission: 'card_key', parent_id: so },
+          { name: '已使用卡密', path: '/admin/card-keys/used', icon: 'Ticket', sort_order: so * 10 + 2, type: 'admin', permission: 'card_key', parent_id: so },
+        ]);
+      }
+
+      const configGroup = await db.Menu.findOne({ where: { name: '站点配置', type: 'admin', is_group: 1 } });
+      if (!configGroup) {
+        const oldConfig = await db.Menu.findOne({ where: { name: '站点配置', type: 'admin', parent_id: 0 } });
+        if (oldConfig && !oldConfig.is_group) {
+          await oldConfig.update({ is_group: 1, path: '', permission: null });
+          const configSO = oldConfig.sort_order;
+          const existingSiteConfig = await db.Menu.findOne({ where: { path: '/admin/config', type: 'admin' } });
+          if (!existingSiteConfig) {
+            await db.Menu.create({ name: '站点设置', path: '/admin/config', icon: 'Setting', sort_order: configSO * 10 + 1, type: 'admin', permission: 'config', parent_id: configSO });
+          }
+          const existingEmailConfig = await db.Menu.findOne({ where: { path: '/admin/email-config', type: 'admin' } });
+          if (!existingEmailConfig) {
+            await db.Menu.create({ name: '邮箱验证', path: '/admin/email-config', icon: 'Message', sort_order: configSO * 10 + 2, type: 'admin', permission: 'config', parent_id: configSO });
+          }
+        } else if (!oldConfig) {
+          const last = await db.Menu.findOne({ where: { type: 'admin', parent_id: 0 }, order: [['sort_order', 'DESC']] });
+          const so = (last?.sort_order || 11) + 1;
+          await db.Menu.create({ name: '站点配置', path: '', icon: 'Setting', sort_order: so, type: 'admin', permission: null, is_group: 1 });
+          await db.Menu.bulkCreate([
+            { name: '站点设置', path: '/admin/config', icon: 'Setting', sort_order: so * 10 + 1, type: 'admin', permission: 'config', parent_id: so },
+            { name: '邮箱验证', path: '/admin/email-config', icon: 'Message', sort_order: so * 10 + 2, type: 'admin', permission: 'config', parent_id: so },
+          ]);
+        }
+      } else {
+        const existingEmailConfig = await db.Menu.findOne({ where: { path: '/admin/email-config', type: 'admin' } });
+        if (!existingEmailConfig) {
+          await db.Menu.create({ name: '邮箱验证', path: '/admin/email-config', icon: 'Message', sort_order: configGroup.sort_order * 10 + 2, type: 'admin', permission: 'config', parent_id: configGroup.sort_order });
+        }
+        const existingSiteConfig = await db.Menu.findOne({ where: { path: '/admin/config', type: 'admin' } });
+        if (!existingSiteConfig) {
+          await db.Menu.create({ name: '站点设置', path: '/admin/config', icon: 'Setting', sort_order: configGroup.sort_order * 10 + 1, type: 'admin', permission: 'config', parent_id: configGroup.sort_order });
+        }
+      }
+
     }
 
     const superAdmin = await db.Role.findOne({ where: { name: 'super_admin' } });
     if (superAdmin) {
       const perms = superAdmin.permissions || [];
-      const needed = ['xuanxue','bazi','meihua','liuyao','ziwei','ai_model','skill'];
+      const needed = ['xuanxue','bazi','meihua','liuyao','ziwei','ai_model','skill','card_key'];
       let updated = false;
       for (const p of needed) {
         if (!perms.includes(p)) { perms.push(p); updated = true; }

@@ -1,5 +1,49 @@
 const db = require('../models');
 const { log } = require('../services/logService');
+const { assertQuota, recordUsage } = require('./xuanxueQuotaService');
+const { callInternalContextChat } = require('./internalAiService');
+
+function parseAiSession(value) {
+  if (!value) return null;
+  try {
+    return JSON.parse(value);
+  } catch {
+    return null;
+  }
+}
+
+function normalizeAiSession(session) {
+  if (!session || typeof session !== 'object') return null;
+  return {
+    sourcePrompt: typeof session.sourcePrompt === 'string' ? session.sourcePrompt : '',
+    pillars: session.pillars && typeof session.pillars === 'object' ? session.pillars : {},
+    shishen: session.shishen && typeof session.shishen === 'object' ? session.shishen : {},
+    nayin: session.nayin && typeof session.nayin === 'object' ? session.nayin : {},
+    dayMaster: typeof session.dayMaster === 'string' ? session.dayMaster : '',
+    pattern: typeof session.pattern === 'string' ? session.pattern : '',
+    usefulGod: typeof session.usefulGod === 'string' ? session.usefulGod : '',
+    avoidGod: typeof session.avoidGod === 'string' ? session.avoidGod : '',
+    wuxingSummary: Array.isArray(session.wuxingSummary) ? session.wuxingSummary.slice(0, 20) : [],
+    displayMessages: Array.isArray(session.displayMessages)
+      ? session.displayMessages
+        .filter(item => item && typeof item === 'object' && (item.role === 'user' || item.role === 'assistant'))
+        .map(item => ({
+          role: item.role,
+          content: typeof item.content === 'string' ? item.content : '',
+        }))
+        .slice(0, 100)
+      : [],
+  };
+}
+
+function parseAiJson(text = '') {
+  const trimmed = String(text || '').trim();
+  const clean = trimmed.startsWith('```')
+    ? trimmed.replace(/^```(?:json)?/i, '').replace(/```$/i, '').trim()
+    : trimmed;
+  const jsonText = clean.match(/\{[\s\S]*\}/)?.[0] || clean;
+  return JSON.parse(jsonText);
+}
 
 const TIAN_GAN = ['甲', '乙', '丙', '丁', '戊', '己', '庚', '辛', '壬', '癸'];
 const DI_ZHI = ['子', '丑', '寅', '卯', '辰', '巳', '午', '未', '申', '酉', '戌', '亥'];
@@ -318,6 +362,7 @@ function calculateTrueSolarTime(year, month, day, hour, minute, longitude) {
 
 exports.calculate = async (req, res) => {
   try {
+    await assertQuota(req.user, 'chart');
     const { birthType = 'solar', year, month, day, hour = 0, minute = 0, longitude = 120, latitude = 30, region = '', name = '', gender = '男' } = req.body;
     if (!year || !month || !day) return res.json({ code: 400, msg: '请填写完整的出生日期' });
 
@@ -395,6 +440,7 @@ exports.calculate = async (req, res) => {
       user_id: req.user?.id || null,
     });
     result.historyId = history.id;
+    await recordUsage(req, 'chart', `八字排盘: ${name || '匿名'}`);
 
     await log('xuanxue', `八字计算: ${name || '匿名'}, ${year}/${month}/${day}`, { req });
 
@@ -405,20 +451,70 @@ exports.calculate = async (req, res) => {
   }
 };
 
+exports.structure = async (req, res) => {
+  try {
+    const sourceData = req.body?.sourceData;
+    if (!sourceData || typeof sourceData !== 'object') {
+      return res.json({ code: 400, msg: '缺少排盘原始数据' });
+    }
+
+    const prompt = [
+      '请基于下面这份已经完成计算的八字排盘原始数据，完成“排盘结果 + 规则分析结果”的结构化整理。',
+      '只返回 JSON，不要输出 Markdown，不要输出代码块，不要补充额外说明。',
+      JSON.stringify(sourceData),
+    ].join('\n');
+
+    const result = await callInternalContextChat({
+      contextType: 'bazi_structuring',
+      messages: [{ role: 'user', content: prompt }],
+    });
+
+    let parsed;
+    try {
+      parsed = parseAiJson(result.text);
+    } catch (error) {
+      return res.json({ code: 500, msg: `结构化结果解析失败: ${error.message}` });
+    }
+
+    res.json({
+      code: 200,
+      data: {
+        structured: parsed,
+        rawText: result.text,
+        model: result.model,
+      },
+    });
+  } catch (e) {
+    res.json({ code: e.statusCode || 500, msg: e.message });
+  }
+};
+
 exports.getHistory = async (req, res) => {
   try {
     const { page = 1, pageSize = 20 } = req.query;
     const where = {};
     if (req.user) where.user_id = req.user.id;
     const { count, rows } = await db.BaziHistory.findAndCountAll({ where, order: [['created_at', 'DESC']], offset: (parseInt(page) - 1) * parseInt(pageSize), limit: parseInt(pageSize) });
-    const list = rows.map(r => ({
-      id: r.id, name: r.name, gender: r.gender,
-      birthDate: `${r.solar_year}-${String(r.solar_month).padStart(2, '0')}-${String(r.solar_day).padStart(2, '0')}`,
-      bazi: `${r.year_gan}${r.year_zhi} ${r.month_gan}${r.month_zhi} ${r.day_gan}${r.day_zhi} ${r.hour_gan}${r.hour_zhi}`,
-      createdAt: r.created_at,
-      year: { gan: r.year_gan, zhi: r.year_zhi }, month: { gan: r.month_gan, zhi: r.month_zhi },
-      day: { gan: r.day_gan, zhi: r.day_zhi }, hour: { gan: r.hour_gan, zhi: r.hour_zhi },
-    }));
+    const list = rows.map(r => {
+      const session = parseAiSession(r.ai_session);
+      const userMessages = session?.displayMessages?.filter(item => item.role === 'user') || [];
+      const assistantMessages = session?.displayMessages?.filter(item => item.role === 'assistant') || [];
+      return {
+        id: r.id,
+        name: r.name,
+        gender: r.gender,
+        birthDate: `${r.solar_year}-${String(r.solar_month).padStart(2, '0')}-${String(r.solar_day).padStart(2, '0')}`,
+        bazi: `${r.year_gan}${r.year_zhi} ${r.month_gan}${r.month_zhi} ${r.day_gan}${r.day_zhi} ${r.hour_gan}${r.hour_zhi}`,
+        createdAt: r.created_at,
+        latestQuestion: userMessages.slice(-1)[0]?.content || '',
+        latestAnswer: assistantMessages.slice(-1)[0]?.content || '',
+        messageCount: session?.displayMessages?.length || 0,
+        year: { gan: r.year_gan, zhi: r.year_zhi },
+        month: { gan: r.month_gan, zhi: r.month_zhi },
+        day: { gan: r.day_gan, zhi: r.day_zhi },
+        hour: { gan: r.hour_gan, zhi: r.hour_zhi },
+      };
+    });
     res.json({ code: 200, data: { list, total: count, page: parseInt(page), pageSize: parseInt(pageSize) } });
   } catch (e) { res.json({ code: 500, msg: e.message }); }
 };
@@ -441,10 +537,25 @@ exports.getHistoryDetail = async (req, res) => {
           day: { gan: history.day_gan, zhi: history.day_zhi, kong: history.day_kong, shensha: JSON.parse(history.day_shensha || '[]') },
           hour: { gan: history.hour_gan, zhi: history.hour_zhi, kong: history.hour_kong, shensha: JSON.parse(history.hour_shensha || '[]') },
         },
+        aiSession: parseAiSession(history.ai_session),
         createdAt: history.created_at,
       },
     });
   } catch (e) { res.json({ code: 500, msg: e.message }); }
+};
+
+exports.saveSession = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const history = await db.BaziHistory.findOne({ where: { id, user_id: req.user.id } });
+    if (!history) return res.json({ code: 404, msg: '记录不存在' });
+    const session = normalizeAiSession(req.body?.session);
+    if (!session) return res.json({ code: 400, msg: '会话数据无效' });
+    await history.update({ ai_session: JSON.stringify(session) });
+    res.json({ code: 200, msg: '保存成功' });
+  } catch (e) {
+    res.json({ code: 500, msg: e.message });
+  }
 };
 
 exports.deleteHistory = async (req, res) => {

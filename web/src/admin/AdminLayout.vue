@@ -54,7 +54,29 @@
           <router-link to="/" class="front-link">
             <el-icon><Monitor /></el-icon> 查看前台
           </router-link>
-          <el-button :icon="SwitchButton" text @click="handleLogout">退出</el-button>
+          <el-dropdown @command="handleDropdown" trigger="hover">
+            <span class="avatar-trigger">
+              <el-avatar :size="32" :src="user?.avatar || undefined" class="user-avatar">
+                {{ user?.nickname?.charAt(0) || '?' }}
+              </el-avatar>
+            </span>
+            <template #dropdown>
+              <el-dropdown-menu>
+                <el-dropdown-item command="profile">
+                  <el-icon><User /></el-icon>个人信息
+                </el-dropdown-item>
+                <el-dropdown-item command="password">
+                  <el-icon><Key /></el-icon>修改密码
+                </el-dropdown-item>
+                <el-dropdown-item command="quota">
+                  <el-icon><Odometer /></el-icon>玄学世界额度
+                </el-dropdown-item>
+                <el-dropdown-item command="logout" divided>
+                  <el-icon><SwitchButton /></el-icon>退出登录
+                </el-dropdown-item>
+              </el-dropdown-menu>
+            </template>
+          </el-dropdown>
         </div>
       </header>
       <main class="admin-main">
@@ -66,18 +88,19 @@
 
 <script setup>
 import { ref, computed, onMounted, markRaw } from 'vue'
+import { storeToRefs } from 'pinia'
 import { useRouter, useRoute } from 'vue-router'
 import { useUserStore } from '../stores/user'
 import { getProfile, getAdminNavMenus } from '../api'
 import {
   Odometer, Document, Connection, ChatDotRound, Menu as MenuIcon,
   User, TrendCharts, Setting, Monitor, SwitchButton, Fold, Expand, TopRight,
-  Key, Avatar, Star, Compass, Sunrise, Grid, MagicStick, Link as LinkIcon, Cpu, Notebook,
+  Key, Avatar, Star, Compass, Sunrise, Grid, MagicStick, Link as LinkIcon, Cpu, Notebook, Ticket,
 } from '@element-plus/icons-vue'
 
 const iconMap = markRaw({
   Odometer, Document, Connection, ChatDotRound, Menu: MenuIcon,
-  User, TrendCharts, Setting, Key, Avatar, Star, Compass, Sunrise, Grid, MagicStick, Link: LinkIcon, Cpu, Notebook,
+  User, TrendCharts, Setting, Key, Avatar, Star, Compass, Sunrise, Grid, MagicStick, Link: LinkIcon, Cpu, Notebook, Ticket,
 })
 
 const Menu = MenuIcon
@@ -85,6 +108,7 @@ const Menu = MenuIcon
 const router = useRouter()
 const route = useRoute()
 const userStore = useUserStore()
+const { user } = storeToRefs(userStore)
 const collapsed = ref(false)
 const permissions = ref([])
 const menus = ref([])
@@ -163,6 +187,13 @@ const loadMenus = async () => {
 const handleLogout = () => {
   userStore.logout()
   router.push('/login')
+}
+
+const handleDropdown = (cmd) => {
+  if (cmd === 'logout') return handleLogout()
+  if (cmd === 'profile') return router.push('/admin/profile')
+  if (cmd === 'password') return router.push('/admin/change-password')
+  if (cmd === 'quota') return router.push('/admin/my-quota')
 }
 
 onMounted(() => {
@@ -310,6 +341,20 @@ onMounted(() => {
   transition: var(--transition);
 }
 .front-link:hover { background: #f1f5f9; color: var(--primary); }
+.avatar-trigger {
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+  padding: 4px;
+  border-radius: 50%;
+  transition: var(--transition);
+}
+.avatar-trigger:hover { background: #f1f5f9; }
+.user-avatar {
+  background: var(--primary-bg) !important;
+  color: #fff !important;
+  font-weight: 600;
+}
 
 .sidebar-external-link {
   display: flex;

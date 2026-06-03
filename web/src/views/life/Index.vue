@@ -360,8 +360,33 @@
 
 <script setup>
 import { ref, computed, reactive, nextTick, watch } from 'vue'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import { Loading, Minus, Plus, Refresh } from '@element-plus/icons-vue'
+
+const CARD_SHOP_URL = 'https://www.kufaka.com/shop/U94VUKO5'
+
+const showQuotaDialog = (msg) => {
+  ElMessageBox.alert(
+    `<p style="margin:0 0 12px;font-size:15px;color:#1e293b">${msg || '您的额度积分用完啦'}</p>
+     <p style="margin:0 0 8px;font-size:14px;color:#64748b">如需继续使用，请前往购买兑换卡密：</p>
+     <a href="${CARD_SHOP_URL}" target="_blank" rel="noopener"
+        style="display:inline-block;padding:10px 24px;background:#6366f1;color:#fff;border-radius:8px;text-decoration:none;font-size:14px;font-weight:600;margin-top:4px">
+       前往购买卡密
+     </a>`,
+    '额度不足',
+    { dangerouslyUseHTMLString: true, confirmButtonText: '我知道了' }
+  )
+}
+
+const showError = (msg, fallback) => {
+  if (/额度|429|上限/.test(msg)) showQuotaDialog(msg)
+  else ElMessage.error(msg || fallback)
+}
+
+const showWarning = (msg, fallback) => {
+  if (/额度|429|上限/.test(msg)) showQuotaDialog(msg)
+  else ElMessage.warning(msg || fallback)
+}
 import {
   lifeDrawTalents, lifeRefreshTalent, lifeMidGameDraw, lifeMidGameSelect,
   lifeCreateGame, lifeChoose, lifeFinish, lifeRestart,
@@ -519,10 +544,10 @@ async function doDrawTalents() {
       drawnTalents.value = res.data.cards.map(t => ({ ...t, revealed: false, refreshed: false }))
       selectedTalent.value = null
     } else {
-      ElMessage.warning(res.msg || '抽取失败')
+      showWarning(res.msg, '抽取失败')
     }
   } catch (e) {
-    ElMessage.error('抽取失败')
+    showError('', '抽取失败')
   }
   drawing.value = false
 }
@@ -535,10 +560,10 @@ async function refreshCard(idx) {
     if (res.code === 200) {
       drawnTalents.value[idx] = { ...res.data.card, revealed: true, refreshed: true }
     } else {
-      ElMessage.warning(res.msg || '刷新失败')
+      showWarning(res.msg, '刷新失败')
     }
   } catch (e) {
-    ElMessage.error('刷新失败')
+    showError('', '刷新失败')
   }
   refreshingIdx.value = -1
 }
@@ -580,7 +605,7 @@ async function createAndEnter() {
     }
     const res = await lifeCreateGame(data)
     if (res.code !== 200) {
-      ElMessage.error(res.msg || '创建失败')
+      showError(res.msg, '创建失败')
       creating.value = false
       return
     }
@@ -602,7 +627,7 @@ async function createAndEnter() {
 
     if (!resp.ok) {
       const err = await resp.json().catch(() => ({}))
-      ElMessage.error(err.msg || '初始化失败')
+      showError(err.msg, '初始化失败')
       aiLoading.value = false
       creating.value = false
       return
@@ -640,7 +665,7 @@ async function createAndEnter() {
           } else if (event === 'result' && dataStr) {
             try { initData = JSON.parse(dataStr) } catch (e) {}
           } else if (event === 'error' && dataStr) {
-            try { ElMessage.error(JSON.parse(dataStr).msg || 'AI生成失败') } catch (e) {}
+            try { showError(JSON.parse(dataStr).msg, 'AI生成失败') } catch (e) {}
           }
         }
       }
@@ -690,7 +715,7 @@ async function startGame() {
         revealNext()
       }
     } else {
-      ElMessage.error(res.msg || '启动失败')
+      showError(res.msg, '启动失败')
     }
   } catch (e) {
     ElMessage.error('启动失败')
@@ -721,10 +746,10 @@ async function doMidRefresh(idx) {
     if (res.code === 200) {
       midDrawCards.value[idx] = { ...res.data.card, revealed: true, refreshed: true }
     } else {
-      ElMessage.warning(res.msg || '刷新失败')
+      showWarning(res.msg, '刷新失败')
     }
   } catch (e) {
-    ElMessage.error('刷新失败')
+    showError('', '刷新失败')
   }
   midRefreshing.value = -1
 }
@@ -737,7 +762,7 @@ async function doMidSelect(idx) {
       midDrawSelected.value = talent
       gameData.value.talents = res.data.talents
     } else {
-      ElMessage.warning(res.msg || '选择失败')
+      showWarning(res.msg, '选择失败')
     }
   } catch (e) {
     ElMessage.error('选择失败')
@@ -764,7 +789,7 @@ async function doChoose(choiceId) {
 
     if (!resp.ok) {
       const err = await resp.json().catch(() => ({}))
-      ElMessage.error(err.msg || '选择失败')
+      showError(err.msg, '选择失败')
       choosing.value = false
       return
     }
@@ -801,7 +826,7 @@ async function doChoose(choiceId) {
           } else if (event === 'result' && data) {
             try { resData = JSON.parse(data) } catch (e) {}
           } else if (event === 'error' && data) {
-            try { ElMessage.error(JSON.parse(data).msg || 'AI生成失败') } catch (e) {}
+            try { showError(JSON.parse(data).msg, 'AI生成失败') } catch (e) {}
           }
         }
       }
@@ -850,7 +875,7 @@ async function doRestart() {
       step.value = 'world'
       resetForm()
     } else {
-      ElMessage.error(res.msg)
+      showError(res.msg, '重启失败')
     }
   } catch (e) {
     ElMessage.error('重启失败')

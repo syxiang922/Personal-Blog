@@ -36,12 +36,25 @@ module.exports = (sequelize, DataTypes) => {
     return value.replace(/^\uFEFF/, '').trim();
   };
 
+  AiModel.MAX_TOKENS_LIMIT = 393216;
+
+  AiModel.normalizeMaxTokens = (value, fallback = 2000) => {
+    const num = Number(value);
+    if (!Number.isFinite(num)) return fallback;
+    const integer = Math.floor(num);
+    if (integer < 1) return 1;
+    return Math.min(integer, AiModel.MAX_TOKENS_LIMIT);
+  };
+
   AiModel.normalizePayload = (payload = {}) => {
     const normalized = { ...payload };
     for (const key of ['name', 'provider', 'endpoint', 'api_key', 'model', 'system_prompt', 'remark']) {
       if (typeof normalized[key] === 'string') {
         normalized[key] = AiModel.normalizeText(normalized[key]);
       }
+    }
+    if (normalized.max_tokens !== undefined) {
+      normalized.max_tokens = AiModel.normalizeMaxTokens(normalized.max_tokens);
     }
     return normalized;
   };

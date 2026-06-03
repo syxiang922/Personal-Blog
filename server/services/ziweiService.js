@@ -1,5 +1,6 @@
 const db = require('../models');
 const { log } = require('../services/logService');
+const { assertQuota, recordUsage } = require('./xuanxueQuotaService');
 
 const TIAN_GAN = ['甲', '乙', '丙', '丁', '戊', '己', '庚', '辛', '壬', '癸'];
 const DI_ZHI = ['子', '丑', '寅', '卯', '辰', '巳', '午', '未', '申', '酉', '戌', '亥'];
@@ -235,6 +236,7 @@ function buildInterpretation(mingGongStars, gongInfo, gender) {
 
 exports.ziweiCalculate = async (req, res) => {
   try {
+    await assertQuota(req.user, 'chart');
     const { birthType = 'solar', year, month, day, hour = 12, minute = 0, longitude = 120, latitude = 30, region = '', name = '', gender = '男' } = req.body;
     if (!year || !month || !day) return res.json({ code: 400, msg: '请填写完整的出生日期' });
 
@@ -325,6 +327,7 @@ exports.ziweiCalculate = async (req, res) => {
       region, longitude, latitude,
     };
 
+    await recordUsage(req, 'chart', `紫微排盘: ${name || '匿名'}`);
     await log('xuanxue', `紫微斗数计算: ${name || '匿名'}, ${year}/${month}/${day}`, { req });
 
     res.json({ code: 200, data: result });

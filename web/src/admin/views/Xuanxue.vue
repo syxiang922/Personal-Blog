@@ -38,10 +38,24 @@
 </template>
 
 <script setup>
-import { ref, computed, nextTick, onMounted } from 'vue'
+import { ref, computed, nextTick } from 'vue'
 import { useRoute } from 'vue-router'
-import { ElMessage } from 'element-plus'
-import { getAiApiKeys } from '../../api'
+import { ElMessage, ElMessageBox } from 'element-plus'
+
+const CARD_SHOP_URL = 'https://www.kufaka.com/shop/U94VUKO5'
+
+const showQuotaDialog = (msg) => {
+  ElMessageBox.alert(
+    `<p style="margin:0 0 12px;font-size:15px;color:#1e293b">${msg || '您的额度积分用完啦'}</p>
+     <p style="margin:0 0 8px;font-size:14px;color:#64748b">如需继续使用，请前往购买兑换卡密：</p>
+     <a href="${CARD_SHOP_URL}" target="_blank" rel="noopener"
+        style="display:inline-block;padding:10px 24px;background:#6366f1;color:#fff;border-radius:8px;text-decoration:none;font-size:14px;font-weight:600;margin-top:4px">
+       前往购买卡密
+     </a>`,
+    '额度不足',
+    { dangerouslyUseHTMLString: true, confirmButtonText: '我知道了' }
+  )
+}
 
 const route = useRoute()
 
@@ -67,21 +81,18 @@ const placeholder = computed(() => {
 
 const typeKey = computed(() => {
   const map = {
-    '/admin/bazi': 'bazi',
+    '/admin/bazi': 'bazi_interpretation',
     '/admin/meihua': 'meihua',
     '/admin/liuyao': 'liuyao',
     '/admin/ziwei': 'ziwei',
   }
-  return map[route.path] || 'bazi'
+  return map[route.path] || 'bazi_interpretation'
 })
 
 const messages = ref([])
 const inputText = ref('')
 const sending = ref(false)
 const chatMessages = ref(null)
-const externalApiKey = ref('')
-const XUANXUE_MODEL = 'deepseek-v4-flash'
-const XUANXUE_API_KEY_NAME = '玄学世界'
 
 const renderMd = (text) => {
   if (!text) return ''
@@ -106,26 +117,12 @@ const scrollToBottom = async () => {
   }
 }
 
-const loadExternalApiKey = async () => {
-  try {
-    const res = await getAiApiKeys()
-    if (res.code !== 200) return
-    const matched = (res.data || []).find(item =>
-      item.name === XUANXUE_API_KEY_NAME &&
-      item.is_active &&
-      item.plain_key_available &&
-      item.plain_key &&
-      (!item.allowed_models || !item.allowed_models.length || item.allowed_models.includes(XUANXUE_MODEL))
-    )
-    externalApiKey.value = matched?.plain_key || ''
-  } catch {}
-}
-
 const sendMsg = async () => {
   const text = inputText.value.trim()
   if (!text || sending.value) return
-  if (!externalApiKey.value) {
-    ElMessage.error(`未找到名为“${XUANXUE_API_KEY_NAME}”且允许 ${XUANXUE_MODEL} 的启用对外 API 密钥`)
+  const token = localStorage.getItem('token')
+  if (!token) {
+    ElMessage.error('登录状态已失效，请重新登录后再试')
     return
   }
   messages.value.push({ role: 'user', content: text })
@@ -142,10 +139,9 @@ const sendMsg = async () => {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'X-API-Key': externalApiKey.value,
+        Authorization: `Bearer ${token}`,
       },
       body: JSON.stringify({
-        model: XUANXUE_MODEL,
         messages: messages.value.filter(m => !m.loading).map(m => ({ role: m.role, content: m.content })),
         context_type: typeKey.value,
         stream: true,
@@ -220,15 +216,18 @@ const sendMsg = async () => {
       assistantMsg.content = 'AI 未返回内容，请稍后重试。'
     }
   } catch (e) {
-    assistantMsg.content = `请求出错: ${e.message}`
+    if (/额度|429|上限/.test(e.message)) {
+      showQuotaDialog(e.message)
+      assistantMsg.content = ''
+    } else {
+      assistantMsg.content = `请求出错: ${e.message}`
+    }
   } finally {
     assistantMsg.loading = false
     sending.value = false
     scrollToBottom()
   }
 }
-
-onMounted(loadExternalApiKey)
 </script>
 
 <style scoped lang="scss">

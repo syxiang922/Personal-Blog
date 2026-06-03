@@ -11,6 +11,8 @@ module.exports = (sequelize, DataTypes) => {
     wechat_openid: { type: DataTypes.STRING(100), unique: true },
     role_id: { type: DataTypes.INTEGER, defaultValue: null },
     status: { type: DataTypes.TINYINT, defaultValue: 1 },
+    xuanxue_daily_chart_limit: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 2 },
+    xuanxue_daily_followup_limit: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 2 },
   }, { tableName: 'users' });
 
   User.associate = (models) => {

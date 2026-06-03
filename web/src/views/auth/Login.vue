@@ -10,14 +10,14 @@
       <div class="auth-card">
         <div class="auth-header">
           <h2>账号登录</h2>
-          <p>使用手机号或用户名登录</p>
+          <p>使用邮箱或用户名登录</p>
         </div>
         <el-form :model="loginForm" @submit.prevent="handleLogin" label-position="top" class="auth-form">
-          <el-form-item label="手机号/用户名">
-            <el-input v-model="loginForm.account" placeholder="请输入手机号或用户名" size="large" />
+          <el-form-item label="邮箱/用户名">
+            <el-input v-model="loginForm.account" placeholder="请输入邮箱或用户名" size="large" />
           </el-form-item>
           <el-form-item label="密码">
-            <el-input v-model="loginForm.password" type="password" placeholder="请输入密码" show-password size="large" />
+            <el-input v-model="loginForm.password" type="password" placeholder="请输入密码" show-password size="large" @keyup.enter="handleLogin" />
           </el-form-item>
           <el-button type="primary" @click="handleLogin" :loading="loading" style="width:100%" size="large" class="submit-btn">
             登 录
@@ -47,10 +47,7 @@ async function handleLogin() {
   if (!loginForm.account || !loginForm.password) return ElMessage.warning('请填写完整')
   loading.value = true
   try {
-    const payload = /^1\d{10}$/.test(loginForm.account)
-      ? { phone: loginForm.account, password: loginForm.password }
-      : { username: loginForm.account, password: loginForm.password }
-    const res = await login(payload)
+    const res = await login({ account: loginForm.account, password: loginForm.password })
     if (res.code === 200) {
       userStore.setLogin(res.data.token, res.data.user)
       ElMessage.success('登录成功')

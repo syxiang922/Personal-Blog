@@ -10,6 +10,7 @@ const adminChildren = [
   { path: 'logs', name: 'AdminLogs', component: () => import('../admin/views/Logs.vue'), meta: { permission: 'log' } },
   { path: 'logs/:type', name: 'AdminLogsByType', component: () => import('../admin/views/Logs.vue'), meta: { permission: 'log' } },
   { path: 'config', name: 'AdminConfig', component: () => import('../admin/views/Config.vue'), meta: { permission: 'config' } },
+  { path: 'email-config', name: 'AdminEmailConfig', component: () => import('../admin/views/EmailConfig.vue'), meta: { permission: 'config' } },
   { path: 'accounts', name: 'AdminAccounts', component: () => import('../admin/views/Accounts.vue'), meta: { permission: 'account' } },
   { path: 'roles', name: 'AdminRoles', component: () => import('../admin/views/Roles.vue'), meta: { permission: 'role' } },
   { path: 'bazi', name: 'AdminBazi', component: () => import('../admin/views/Bazi.vue'), meta: { permission: 'bazi' } },
@@ -18,6 +19,11 @@ const adminChildren = [
   { path: 'ziwei', name: 'AdminZiwei', component: () => import('../views/ziwei/Index.vue'), meta: { permission: 'ziwei' } },
   { path: 'ai-models', name: 'AdminAIModels', component: () => import('../admin/views/AIModels.vue'), meta: { permission: 'ai_model' } },
   { path: 'skills', name: 'AdminSkills', component: () => import('../admin/views/Skills.vue'), meta: { permission: 'skill' } },
+  { path: 'card-keys', name: 'AdminCardKeys', component: () => import('../admin/views/CardKeys.vue'), meta: { permission: 'card_key' } },
+  { path: 'card-keys/used', name: 'AdminCardKeysUsed', component: () => import('../admin/views/CardKeysUsed.vue'), meta: { permission: 'card_key' } },
+  { path: 'profile', name: 'AdminProfile', component: () => import('../admin/views/Profile.vue') },
+  { path: 'change-password', name: 'AdminChangePassword', component: () => import('../admin/views/ChangePassword.vue') },
+  { path: 'my-quota', name: 'AdminMyQuota', component: () => import('../admin/views/MyQuota.vue') },
 ]
 
 const routes = [
@@ -64,7 +70,7 @@ router.beforeEach((to, from, next) => {
   const token = localStorage.getItem('token')
   const user = JSON.parse(localStorage.getItem('user') || 'null')
   const permissions = user?.role?.name === 'super_admin'
-    ? ['dashboard', 'article', 'api', 'comment', 'menu', 'member', 'log', 'config', 'account', 'role', 'xuanxue', 'bazi', 'meihua', 'liuyao', 'ziwei', 'ai_model', 'skill']
+    ? ['dashboard', 'article', 'api', 'comment', 'menu', 'member', 'log', 'config', 'account', 'role', 'xuanxue', 'bazi', 'meihua', 'liuyao', 'ziwei', 'ai_model', 'skill', 'card_key']
     : (user?.permissions || [])
 
   if (to.matched.some(route => route.meta.requiresAuth) && !token) {
@@ -77,7 +83,8 @@ router.beforeEach((to, from, next) => {
     }
 
     if (to.path === '/admin' || to.path === '/admin/') {
-      return next(getFirstAllowedAdminPath(permissions))
+      const firstAllowedPath = getFirstAllowedAdminPath(permissions)
+      return firstAllowedPath === '/admin' ? next() : next(firstAllowedPath)
     }
 
     const requiredPermission = to.matched

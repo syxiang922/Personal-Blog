@@ -1,5 +1,54 @@
 const db = require('../models');
 const { log } = require('../services/logService');
+const { XUANXUE_CONTEXTS, resolveContextKey } = require('../services/xuanxueAiContext');
+
+const INTERNAL_AI_CONFIG_KEY = 'internal_ai_config';
+
+function buildDefaultInternalConfig() {
+  return {
+    xuanxue: XUANXUE_CONTEXTS.map(item => ({
+      key: item.key,
+      name: item.name,
+      api_key_id: null,
+      model: '',
+      enabled: 1,
+    })),
+  };
+}
+
+function normalizeInternalConfig(rawConfig) {
+  const source = rawConfig && typeof rawConfig === 'object' ? rawConfig : {};
+  const xuanxueMap = new Map(
+    Array.isArray(source.xuanxue)
+      ? source.xuanxue
+        .filter(item => item && typeof item === 'object' && item.key)
+        .map(item => [resolveContextKey(item.key), item])
+      : []
+  );
+
+  return {
+    xuanxue: XUANXUE_CONTEXTS.map(item => {
+      const current = xuanxueMap.get(item.key) || {};
+      return {
+        key: item.key,
+        name: item.name,
+        api_key_id: Number.isInteger(current.api_key_id) ? current.api_key_id : (current.api_key_id ? Number(current.api_key_id) : null),
+        model: typeof current.model === 'string' ? current.model.trim() : '',
+        enabled: current.enabled === 0 ? 0 : 1,
+      };
+    }),
+  };
+}
+
+async function getStoredInternalConfig() {
+  const record = await db.SiteConfig.findOne({ where: { key: INTERNAL_AI_CONFIG_KEY } });
+  if (!record?.value) return buildDefaultInternalConfig();
+  try {
+    return normalizeInternalConfig(JSON.parse(record.value));
+  } catch {
+    return buildDefaultInternalConfig();
+  }
+}
 
 exports.list = async (req, res) => {
   try {
@@ -246,6 +295,29 @@ exports.removeKey = async (req, res) => {
     await db.AiApiKey.destroy({ where: { id: req.params.id } });
     await log('admin', `Delete AI API key ID: ${req.params.id}`, { req });
     res.json({ code: 200, msg: 'Deleted successfully' });
+  } catch (e) {
+    res.json({ code: 500, msg: e.message });
+  }
+};
+
+exports.getInternalConfig = async (req, res) => {
+  try {
+    const config = await getStoredInternalConfig();
+    res.json({ code: 200, data: config });
+  } catch (e) {
+    res.json({ code: 500, msg: e.message });
+  }
+};
+
+exports.updateInternalConfig = async (req, res) => {
+  try {
+    const config = normalizeInternalConfig(req.body);
+    await db.SiteConfig.upsert({
+      key: INTERNAL_AI_CONFIG_KEY,
+      value: JSON.stringify(config),
+    });
+    await log('admin', 'Update internal AI config', { req });
+    res.json({ code: 200, msg: 'Updated successfully', data: config });
   } catch (e) {
     res.json({ code: 500, msg: e.message });
   }

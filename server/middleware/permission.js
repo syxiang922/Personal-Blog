@@ -2,7 +2,7 @@ const db = require('../models');
 
 const SUPER_ADMIN_PERMS = [
   'dashboard', 'article', 'api', 'comment', 'menu', 'member', 'log', 'config', 'account', 'role',
-  'xuanxue', 'bazi', 'meihua', 'liuyao', 'ziwei', 'ai_model', 'skill',
+  'xuanxue', 'bazi', 'meihua', 'liuyao', 'ziwei', 'ai_model', 'skill', 'card_key',
 ];
 
 async function getUserPermissions(user) {

@@ -56,7 +56,11 @@
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column prop="ip" label="IP" width="140" />
+        <el-table-column label="IP" width="160">
+          <template #default="{ row }">
+            <span :class="{ 'text-muted': !row.ip }">{{ formatIp(row) }}</span>
+          </template>
+        </el-table-column>
         <el-table-column label="耗时" width="80" v-if="logType === 'api'">
           <template #default="{ row }">
             {{ row.response_time }}ms
@@ -136,6 +140,13 @@ const pageTitle = computed(() => {
 const formatTime = (t) => {
   if (!t) return '-'
   return new Date(t).toLocaleString('zh-CN', { hour12: false })
+}
+
+const formatIp = (row) => {
+  if (row?.ip) return row.ip
+  if (row?.user_id === 0) return '系统任务'
+  if (row?.user?.id || row?.user?.nickname) return '无请求上下文'
+  return '系统任务'
 }
 
 const loadApiList = async () => {

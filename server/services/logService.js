@@ -7,12 +7,12 @@ function getClientInfo(req) {
   };
 }
 
-async function log(type, detail, { req, apiId = 0, responseCode = 200, responseTime = 0, requestParams = '' } = {}) {
+async function log(type, detail, { req, userId = null, apiId = 0, responseCode = 200, responseTime = 0, requestParams = '' } = {}) {
   try {
     const { ip, userAgent } = getClientInfo(req);
     await db.ApiLog.create({
       api_id: apiId,
-      user_id: req?.user?.id || null,
+      user_id: userId ?? req?.user?.id ?? null,
       type,
       ip,
       request_params: typeof requestParams === 'object' ? JSON.stringify(requestParams) : (requestParams || ''),

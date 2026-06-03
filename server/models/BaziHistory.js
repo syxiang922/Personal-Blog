@@ -33,12 +33,13 @@ module.exports = (sequelize, DataTypes) => {
     month_shensha: { type: DataTypes.TEXT, comment: '月神煞JSON' },
     day_shensha: { type: DataTypes.TEXT, comment: '日神煞JSON' },
     hour_shensha: { type: DataTypes.TEXT, comment: '时神煞JSON' },
+    ai_session: { type: DataTypes.TEXT('long'), comment: 'AI会话JSON' },
     user_id: { type: DataTypes.INTEGER, comment: '用户ID' },
-  }, { 
+  }, {
     tableName: 'bazi_history',
     timestamps: true,
     createdAt: 'created_at',
-    updatedAt: false
+    updatedAt: false,
   });
 
   BaziHistory.associate = (models) => {

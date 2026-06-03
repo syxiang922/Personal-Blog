@@ -189,7 +189,22 @@
 <script setup>
 import { ref, computed } from 'vue'
 import { calculateZiwei } from '../../api'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
+
+const CARD_SHOP_URL = 'https://www.kufaka.com/shop/U94VUKO5'
+
+const showQuotaDialog = (msg) => {
+  ElMessageBox.alert(
+    `<p style="margin:0 0 12px;font-size:15px;color:#1e293b">${msg || '您的额度积分用完啦'}</p>
+     <p style="margin:0 0 8px;font-size:14px;color:#64748b">如需继续使用，请前往购买兑换卡密：</p>
+     <a href="${CARD_SHOP_URL}" target="_blank" rel="noopener"
+        style="display:inline-block;padding:10px 24px;background:#6366f1;color:#fff;border-radius:8px;text-decoration:none;font-size:14px;font-weight:600;margin-top:4px">
+       前往购买卡密
+     </a>`,
+    '额度不足',
+    { dangerouslyUseHTMLString: true, confirmButtonText: '我知道了' }
+  )
+}
 import { EditPen, Compass, MagicStick } from '@element-plus/icons-vue'
 
 const activeTab = ref('input')
@@ -233,6 +248,7 @@ async function handleCalculate() {
   try {
     const res = await calculateZiwei({ ...form.value, birthType: 'solar' })
     if (res.code === 200) { result.value = res.data; activeTab.value = 'result'; ElMessage.success('排盘成功') }
+    else if (/额度|429|上限/.test(res.msg)) { showQuotaDialog(res.msg) }
     else ElMessage.error(res.msg)
   } finally { loading.value = false }
 }
