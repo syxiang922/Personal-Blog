@@ -1,6 +1,6 @@
 const db = require('../models');
 const { log } = require('../services/logService');
-const { getUserPermissions, SUPER_ADMIN_PERMS } = require('../middleware/permission');
+const { getUserPermissions } = require('../middleware/permission');
 
 exports.list = async (req, res) => {
   try {
@@ -35,21 +35,18 @@ exports.adminList = async (req, res) => {
 exports.adminNav = async (req, res) => {
   try {
     const permissions = await getUserPermissions(req.user);
-    const isSuperAdmin = req.user?.role?.name === 'super_admin';
     const where = { type: 'admin' };
     const menus = await db.Menu.findAll({
       where,
       order: [['type', 'ASC'], ['sort_order', 'ASC'], ['id', 'ASC']],
     });
 
-    const allowed = isSuperAdmin
-      ? menus
-      : menus.filter(menu => !menu.permission || permissions.includes(menu.permission));
+    const allowed = menus.filter(menu => !menu.permission || permissions.includes(menu.permission));
 
     res.json({
       code: 200,
       data: allowed,
-      permissions: isSuperAdmin ? SUPER_ADMIN_PERMS : permissions,
+      permissions,
     });
   } catch (e) {
     res.json({ code: 500, msg: e.message });

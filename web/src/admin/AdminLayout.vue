@@ -117,47 +117,90 @@ const activeMenu = computed(() => route.path)
 
 const isExternal = (path) => /^https?:\/\//.test(path)
 
+const normalizePermissions = permissions => {
+  const normalized = new Set(permissions || [])
+  if (normalized.has('card_key')) {
+    normalized.add('card_key_unused')
+    normalized.add('card_key_used')
+  }
+  return Array.from(normalized)
+}
+
+const buildMenuTree = sourceMenus => {
+  const rootGroups = sourceMenus.filter(item => Number(item.parent_id || 0) === 0 && !!item.is_group)
+  const groupById = new Map(rootGroups.map(item => [item.id, item]))
+  const groupBySortOrder = new Map()
+
+  rootGroups.forEach(item => {
+    if (!groupBySortOrder.has(item.sort_order)) {
+      groupBySortOrder.set(item.sort_order, [])
+    }
+    groupBySortOrder.get(item.sort_order).push(item)
+  })
+
+  const normalizedMenus = sourceMenus.map(item => {
+    const rawParentId = Number(item.parent_id || 0)
+    let normalizedParentId = 0
+
+    if (rawParentId > 0) {
+      const legacyMatch = groupBySortOrder.get(rawParentId) || []
+      if (legacyMatch.length === 1) {
+        normalizedParentId = legacyMatch[0].id
+      } else if (groupById.has(rawParentId)) {
+        normalizedParentId = rawParentId
+      }
+    }
+
+    return {
+      ...item,
+      parent_id: normalizedParentId,
+    }
+  })
+
+  const childrenMap = new Map()
+  normalizedMenus.forEach(item => {
+    const parentId = Number(item.parent_id || 0)
+    if (!childrenMap.has(parentId)) {
+      childrenMap.set(parentId, [])
+    }
+    childrenMap.get(parentId).push(item)
+  })
+
+  const buildChildren = parentId => {
+    return (childrenMap.get(parentId) || [])
+      .sort((a, b) => a.sort_order - b.sort_order)
+      .map(item => ({
+        ...item,
+        children: item.is_group ? buildChildren(item.id) : [],
+        isGroup: !!item.is_group,
+      }))
+  }
+
+  return (childrenMap.get(0) || [])
+    .sort((a, b) => a.sort_order - b.sort_order)
+    .map(item => ({
+      ...item,
+      children: item.is_group ? buildChildren(item.id) : [],
+      isGroup: !!item.is_group,
+    }))
+    .filter(item => !item.isGroup || item.children.length > 0)
+}
+
 const visibleMenus = computed(() => {
   const filtered = menus.value.filter(item => {
     if (!item.permission) return true
     return permissions.value.includes(item.permission)
   })
-
-  const groups = {}
-  const result = []
-
-  filtered.forEach(item => {
-    if (item.is_group) {
-      result.push({ ...item, children: [], isGroup: true })
-    } else if (item.parent_id && item.parent_id > 0) {
-      if (!groups[item.parent_id]) groups[item.parent_id] = []
-      groups[item.parent_id].push(item)
-    } else {
-      result.push({ ...item, children: [] })
-    }
-  })
-
-  result.forEach(item => {
-    if (item.isGroup && groups[item.sort_order]) {
-      item.children = groups[item.sort_order]
-    }
-  })
-
-  return result.filter(item => {
-    if (item.isGroup) {
-      return item.children.length > 0
-    }
-    return true
-  })
+  return buildMenuTree(filtered)
 })
 
 const loadPermissions = async () => {
   try {
     const res = await getProfile()
     if (res.code === 200) {
-      permissions.value = res.data.permissions || []
+      permissions.value = normalizePermissions(res.data.permissions || [])
       const user = JSON.parse(localStorage.getItem('user') || '{}')
-      user.permissions = res.data.permissions
+      user.permissions = permissions.value
       localStorage.setItem('user', JSON.stringify(user))
     }
   } catch {
@@ -165,7 +208,7 @@ const loadPermissions = async () => {
     if (stored) {
       try {
         const user = JSON.parse(stored)
-        if (user.permissions) permissions.value = user.permissions
+        if (user.permissions) permissions.value = normalizePermissions(user.permissions)
       } catch {}
     }
   }
@@ -175,7 +218,7 @@ const loadMenus = async () => {
   try {
     const res = await getAdminNavMenus()
     if (res.code === 200) {
-      if (res.permissions?.length) permissions.value = res.permissions
+      if (res.permissions?.length) permissions.value = normalizePermissions(res.permissions)
       menus.value = (res.data || []).map(item => ({
         ...item,
         icon: markRaw(iconMap[item.icon] || item.icon),

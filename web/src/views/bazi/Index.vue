@@ -184,47 +184,161 @@
         </div>
       </div>
 
-      <!-- 四柱八字 -->
-      <div class="result-card">
-        <div class="panel-title">四柱八字</div>
-        <div class="bazi-columns">
-          <div class="bazi-col" v-for="p in pillars" :key="p.key">
-            <div class="col-header">{{ p.label }}</div>
-            <div class="col-body">
-              <div class="gz-cell" :class="[getWuXingClass(result.bazi[p.key].gan)]">{{ result.bazi[p.key].gan }}</div>
-              <div class="gz-cell" :class="[getWuXingClass(result.bazi[p.key].zhi)]">{{ result.bazi[p.key].zhi }}</div>
-            </div>
-            <div class="col-label" v-if="result.shiShen">
-              <div class="ss-tag">{{ result.shiShen[p.key].gan }}</div>
-              <div class="ss-tag">{{ result.shiShen[p.key].zhi }}</div>
-            </div>
-            <div class="col-canggan" v-if="result.shiShen">
-              <div class="canggan-label">藏干</div>
-              <div class="canggan-list">
-                <span class="cg-item" v-for="cg in result.shiShen[p.key].cangGan" :key="cg.gan">
-                  {{ cg.gan }}<small>{{ cg.shiShen }}</small>
-                </span>
+      <!-- 命盘 -->
+      <div class="result-card chart-card">
+        <div class="panel-title-row">
+          <div class="panel-title">命盘</div>
+          <el-button @click="expanded = !expanded" text size="small" class="toggle-btn">
+            <span>{{ expanded ? '收起命盘' : '展开命盘' }}</span>
+            <el-icon><component :is="expanded ? ArrowUp : ArrowDown" /></el-icon>
+          </el-button>
+        </div>
+
+        <!-- 收起：简要八字 -->
+        <div v-if="!expanded" class="brief-chart">
+          <div class="brief-pillars">
+            <div class="brief-col" v-for="p in pillars" :key="p.key">
+              <div class="brief-label">{{ p.label }}</div>
+              <div class="brief-gz" :class="[getWuXingClass(result.bazi[p.key].gan)]">
+                {{ result.bazi[p.key].gan }}{{ result.bazi[p.key].zhi }}
+              </div>
+              <div class="brief-ss" v-if="result.shiShen">
+                {{ result.shiShen[p.key].gan }} {{ result.shiShen[p.key].zhi }}
               </div>
             </div>
-            <div class="col-kong">空亡: {{ result.bazi[p.key].kong }}</div>
-            <div class="col-shensha">
-              <span class="shensha-tag" v-for="s in result.bazi[p.key].shensha" :key="s">{{ s }}</span>
+          </div>
+        </div>
+
+        <!-- 展开：完整命盘 + 格局分析 -->
+        <div v-else class="full-chart">
+          <div class="chart-layout">
+            <div class="chart-left">
+              <table class="bazi-table">
+                <thead>
+                  <tr>
+                    <th></th>
+                    <th v-for="p in pillars" :key="p.key">{{ p.key === 'day' ? '日主' : p.label }}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td class="row-label">主星</td>
+                    <td v-for="p in pillars" :key="p.key" class="td-main-star">
+                      <template v-if="result.shiShen">
+                        {{ p.key === 'day' ? result.bazi.day.gan : result.shiShen[p.key].gan }}
+                      </template>
+                      <template v-else>-</template>
+                    </td>
+                  </tr>
+                  <tr>
+                    <td class="row-label">天干</td>
+                    <td v-for="p in pillars" :key="p.key" :class="getWuXingClass(result.bazi[p.key].gan) + ' td-gan'">
+                      {{ result.bazi[p.key].gan }}
+                    </td>
+                  </tr>
+                  <tr>
+                    <td class="row-label">地支</td>
+                    <td v-for="p in pillars" :key="p.key" :class="getWuXingClass(result.bazi[p.key].zhi) + ' td-zhi'">
+                      {{ result.bazi[p.key].zhi }}
+                    </td>
+                  </tr>
+                  <tr>
+                    <td class="row-label">藏干</td>
+                    <td v-for="p in pillars" :key="p.key" class="td-canggan">
+                      <template v-if="result.shiShen?.cangGan || result.shiShen?.[p.key]?.cangGan">
+                        <span v-for="(cg, i) in (result.shiShen?.[p.key]?.cangGan || [])" :key="i">
+                          {{ cg.gan }}<span v-if="i < ((result.shiShen?.[p.key]?.cangGan || []).length - 1)">、</span>
+                        </span>
+                      </template>
+                      <template v-else>-</template>
+                    </td>
+                  </tr>
+                  <tr>
+                    <td class="row-label">副星</td>
+                    <td v-for="p in pillars" :key="p.key" class="td-fuxing">
+                      <template v-if="result.shiShen?.[p.key]?.cangGan">
+                        <span v-for="(cg, i) in result.shiShen[p.key].cangGan" :key="i">
+                          {{ cg.shiShen }}<span v-if="i < result.shiShen[p.key].cangGan.length - 1">、</span>
+                        </span>
+                      </template>
+                      <template v-else>-</template>
+                    </td>
+                  </tr>
+                  <tr>
+                    <td class="row-label">空亡</td>
+                    <td v-for="p in pillars" :key="p.key" class="td-kong">{{ result.bazi[p.key].kong }}</td>
+                  </tr>
+                  <tr>
+                    <td class="row-label">纳音</td>
+                    <td v-for="p in pillars" :key="p.key" class="td-nayin">{{ result.bazi[p.key].nayin }}</td>
+                  </tr>
+                  <tr>
+                    <td class="row-label">神煞</td>
+                    <td v-for="p in pillars" :key="p.key" class="td-shensha">
+                      <span class="shensha-tag" v-for="s in result.bazi[p.key].shensha" :key="s">{{ s }}</span>
+                      <template v-if="!result.bazi[p.key].shensha?.length">-</template>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <div class="chart-right" v-if="result.wuxing">
+              <div class="pattern-section">
+                <div class="pattern-box">
+                  <div class="pattern-label">日主</div>
+                  <div class="pattern-value">{{ result.wuxing.dayWx }}</div>
+                </div>
+                <div class="pattern-box">
+                  <div class="pattern-label">格局</div>
+                  <div class="pattern-value" :class="result.wuxing.pattern === '身强' ? 'text-red' : 'text-blue'">{{ result.wuxing.pattern }}</div>
+                </div>
+              </div>
+              <div class="gods-section">
+                <div class="god-item god-yong">
+                  <span class="god-label">用神</span>
+                  <span class="god-value">{{ result.wuxing.yongShen }}</span>
+                </div>
+                <div class="god-item god-ji">
+                  <span class="god-label">忌神</span>
+                  <span class="god-value">{{ result.wuxing.jiShen }}</span>
+                </div>
+                <div class="god-item god-xi" v-if="result.wuxing.xiShen">
+                  <span class="god-label">喜神</span>
+                  <span class="god-value">{{ result.wuxing.xiShen }}</span>
+                </div>
+              </div>
+              <div class="radar-wrap">
+                <svg viewBox="0 0 300 300" class="radar-svg">
+                  <polygon v-for="lv in [0.2, 0.4, 0.6, 0.8, 1]"
+                    :key="lv"
+                    :points="radarBgPolygon(lv)"
+                    fill="none" stroke="#e2e8f0" stroke-width="1"
+                  />
+                  <line v-for="(pt, i) in radarPoints" :key="'axis'+i"
+                    :x1="150" :y1="150" :x2="pt.ox" :y2="pt.oy"
+                    stroke="#e2e8f0" stroke-width="1"
+                  />
+                  <polygon :points="radarDataPolygon" fill="currentColor" opacity="0.15" class="radar-fill" />
+                  <polygon :points="radarDataPolygon" fill="none" stroke="currentColor" stroke-width="2" class="radar-stroke" />
+                  <circle v-for="(pt, i) in radarPoints" :key="'dot'+i"
+                    :cx="pt.dx" :cy="pt.dy" r="4" :fill="pt.color"
+                  />
+                  <text v-for="(pt, i) in radarPoints" :key="'lbl'+i"
+                    :x="pt.lx" :y="pt.ly"
+                    text-anchor="middle" dominant-baseline="central"
+                    :fill="pt.color" font-size="13" font-weight="600"
+                  >{{ pt.label }} {{ pt.value }}%</text>
+                </svg>
+              </div>
             </div>
           </div>
         </div>
       </div>
 
-      <!-- 五行分析 -->
+      <!-- 五行能量条 -->
       <div class="result-card" v-if="result.wuxing">
-        <div class="panel-title">五行分析</div>
-        <div class="wuxing-summary">
-          <div class="wx-pattern">日主五行: <strong>{{ result.wuxing.dayWx }}</strong> | 格局: <strong :class="result.wuxing.pattern === '身强' ? 'text-red' : 'text-blue'">{{ result.wuxing.pattern }}</strong></div>
-          <div class="wx-gods">
-            <span class="god-tag god-yong">用神: {{ result.wuxing.yongShen }}</span>
-            <span class="god-tag god-xi">喜神: {{ result.wuxing.xiShen }}</span>
-            <span class="god-tag god-ji">忌神: {{ result.wuxing.jiShen }}</span>
-          </div>
-        </div>
+        <div class="panel-title">五行能量</div>
         <div class="wuxing-bars">
           <div class="wx-bar-item" v-for="wx in wuxingList" :key="wx.name">
             <div class="wx-bar-label">{{ wx.name }}</div>
@@ -244,6 +358,9 @@
             <div class="dy-gz">{{ dy.ganZhi }}</div>
             <div class="dy-age">{{ dy.startAge }}-{{ dy.endAge }}岁</div>
             <div class="dy-year">{{ dy.startYear }}-{{ dy.endYear }}</div>
+            <div class="dy-shensha" v-if="dy.shensha?.length">
+              <span class="shensha-tag" v-for="s in dy.shensha" :key="s">{{ s }}</span>
+            </div>
           </div>
         </div>
         <div class="liunian-section" v-if="result.liuNian?.length">
@@ -252,6 +369,9 @@
             <div class="ln-item" v-for="ln in result.liuNian" :key="ln.year">
               <div class="ln-year">{{ ln.year }}</div>
               <div class="ln-gz">{{ ln.ganZhi }}</div>
+              <div class="ln-shensha" v-if="ln.shensha?.length">
+                <span class="shensha-tag" v-for="s in ln.shensha" :key="s">{{ s }}</span>
+              </div>
             </div>
           </div>
         </div>
@@ -293,11 +413,12 @@ const showQuotaDialog = (msg) => {
     { dangerouslyUseHTMLString: true, confirmButtonText: '我知道了' }
   )
 }
-import { EditPen, Clock, DataAnalysis, MagicStick } from '@element-plus/icons-vue'
+import { EditPen, Clock, DataAnalysis, MagicStick, ArrowUp, ArrowDown } from '@element-plus/icons-vue'
 
 const activeTab = ref('input')
 const loading = ref(false)
 const result = ref(null)
+const expanded = ref(true)
 
 const pillars = [
   { key: 'year', label: '年柱' },
@@ -366,7 +487,8 @@ async function viewHistory(id) {
         name: res.data.name, gender: res.data.gender, region: res.data.region,
         solar: res.data.solar, lunar: res.data.lunar,
         trueSolarTime: { hour: parseInt(String(ts).split(':')[0]), minute: parseInt(String(ts).split(':')[1]), diff: 0 },
-        bazi: res.data.bazi, shiShen: null, wuxing: null, dayun: null, liuNian: null, interpretation: null,
+        bazi: res.data.bazi, shiShen: res.data.shiShen || null, wuxing: res.data.wuxing || null,
+        dayun: res.data.dayun || null, liuNian: res.data.liuNian || null, interpretation: null,
       }
       activeTab.value = 'result'
     }
@@ -383,6 +505,41 @@ function formatDate(date) { if (!date) return ''; return new Date(date).toLocale
 const wuXingGan = { '甲': 'wood', '乙': 'wood', '丙': 'fire', '丁': 'fire', '戊': 'earth', '己': 'earth', '庚': 'metal', '辛': 'metal', '壬': 'water', '癸': 'water' }
 const wuXingZhi = { '子': 'water', '丑': 'earth', '寅': 'wood', '卯': 'wood', '辰': 'earth', '巳': 'fire', '午': 'fire', '未': 'earth', '申': 'metal', '酉': 'metal', '戌': 'earth', '亥': 'water' }
 function getWuXingClass(char) { return wuXingGan[char] || wuXingZhi[char] || '' }
+
+const radarPoints = computed(() => {
+  if (!result.value?.wuxing?.percent) return []
+  const cx = 150, cy = 150, r = 110
+  const elements = ['木', '火', '土', '金', '水']
+  const colors = ['#22c55e', '#ef4444', '#eab308', '#94a3b8', '#3b82f6']
+  return elements.map((el, i) => {
+    const angle = -Math.PI / 2 + (2 * Math.PI * i) / 5
+    const val = (result.value.wuxing.percent[el] || 0) / 100
+    return {
+      label: el, color: colors[i],
+      value: result.value.wuxing.percent[el] || 0,
+      ox: cx + r * Math.cos(angle),
+      oy: cy + r * Math.sin(angle),
+      dx: cx + r * val * Math.cos(angle),
+      dy: cy + r * val * Math.sin(angle),
+      lx: cx + (r + 24) * Math.cos(angle),
+      ly: cy + (r + 24) * Math.sin(angle),
+    }
+  })
+})
+
+function radarBgPolygon(level) {
+  const cx = 150, cy = 150, r = 110
+  const pts = []
+  for (let i = 0; i < 5; i++) {
+    const a = -Math.PI / 2 + (2 * Math.PI * i) / 5
+    pts.push(`${cx + r * level * Math.cos(a)},${cy + r * level * Math.sin(a)}`)
+  }
+  return pts.join(' ')
+}
+
+const radarDataPolygon = computed(() => {
+  return radarPoints.value.map(p => `${p.dx},${p.dy}`).join(' ')
+})
 </script>
 
 <style scoped>
@@ -420,39 +577,68 @@ function getWuXingClass(char) { return wuXingGan[char] || wuXingZhi[char] || '' 
 .date-value small { font-weight: 400; color: #909399; font-size: 12px; }
 .date-divider { width: 1px; height: 36px; background: #dcdfe6; }
 
-.panel-title { font-size: 16px; font-weight: 700; color: #1d1d1f; margin-bottom: 20px; text-align: center; }
+.panel-title { font-size: 16px; font-weight: 700; color: #1d1d1f; }
+.panel-title-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; }
+.panel-title-row .panel-title { margin-bottom: 0; }
+.toggle-btn { font-size: 13px; color: #409eff; }
+.toggle-btn:hover { color: #66b1ff; }
 
-.bazi-columns { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
-.bazi-col { text-align: center; background: #f8f9fb; border-radius: 10px; padding: 16px 12px; }
-.col-header { font-size: 13px; font-weight: 600; color: #606266; margin-bottom: 10px; }
-.col-body { display: flex; flex-direction: column; gap: 4px; margin-bottom: 8px; }
-.gz-cell { width: 56px; height: 56px; margin: 0 auto; display: flex; align-items: center; justify-content: center; font-size: 28px; font-weight: 800; border-radius: 8px; }
-.gz-cell.wood { background: #dcf8e8; color: #16a34a; }
-.gz-cell.fire { background: #fde3e3; color: #dc2626; }
-.gz-cell.earth { background: #fef3cd; color: #a16207; }
-.gz-cell.metal { background: #e8eaed; color: #475569; }
-.gz-cell.water { background: #d6eaff; color: #2563eb; }
+.brief-chart { padding: 4px 0; }
+.brief-pillars { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; text-align: center; }
+.brief-col {}
+.brief-label { font-size: 12px; color: #909399; margin-bottom: 8px; font-weight: 500; }
+.brief-gz { display: inline-block; padding: 8px 16px; border-radius: 8px; font-size: 20px; font-weight: 800; letter-spacing: 2px; margin-bottom: 4px; }
+.brief-gz.wood { background: #dcf8e8; color: #16a34a; }
+.brief-gz.fire { background: #fde3e3; color: #dc2626; }
+.brief-gz.earth { background: #fef3cd; color: #a16207; }
+.brief-gz.metal { background: #e8eaed; color: #475569; }
+.brief-gz.water { background: #d6eaff; color: #2563eb; }
+.brief-ss { font-size: 12px; color: #606266; }
 
-.col-label { display: flex; gap: 4px; justify-content: center; margin-bottom: 6px; }
-.ss-tag { font-size: 11px; padding: 2px 8px; border-radius: 10px; background: #f0f0f0; color: #606266; }
-.col-canggan { margin-bottom: 8px; }
-.canggan-label { font-size: 11px; color: #909399; margin-bottom: 4px; }
-.canggan-list { display: flex; gap: 4px; justify-content: center; flex-wrap: wrap; }
-.cg-item { font-size: 12px; font-weight: 600; color: #303133; }
-.cg-item small { font-size: 10px; color: #909399; margin-left: 2px; }
-.col-kong { font-size: 12px; color: #909399; margin-bottom: 6px; }
-.col-shensha { min-height: 24px; }
+.full-chart {}
+.chart-layout { display: grid; grid-template-columns: 1fr 260px; gap: 24px; align-items: start; }
+.chart-left { min-width: 0; overflow-x: auto; }
+.chart-right { display: flex; flex-direction: column; gap: 16px; }
+
+.bazi-table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.bazi-table th, .bazi-table td { padding: 10px 8px; text-align: center; border-bottom: 1px solid #f0f0f0; font-size: 14px; }
+.bazi-table thead th { font-size: 13px; font-weight: 700; color: #1d1d1f; background: #f8f9fb; border-bottom: 2px solid #e4e7ed; }
+.bazi-table thead th:first-child { width: 60px; }
+.bazi-table .row-label { font-size: 12px; font-weight: 600; color: #909399; background: #fafbfc; border-right: 1px solid #f0f0f0; width: 60px; }
+.bazi-table td.td-main-star { font-weight: 700; font-size: 15px; color: #1d1d1f; }
+.bazi-table td.td-gan { font-size: 22px; font-weight: 800; }
+.bazi-table td.td-zhi { font-size: 22px; font-weight: 800; }
+.bazi-table td.td-gan.wood, .bazi-table td.td-zhi.wood { color: #16a34a; }
+.bazi-table td.td-gan.fire, .bazi-table td.td-zhi.fire { color: #dc2626; }
+.bazi-table td.td-gan.earth, .bazi-table td.td-zhi.earth { color: #a16207; }
+.bazi-table td.td-gan.metal, .bazi-table td.td-zhi.metal { color: #475569; }
+.bazi-table td.td-gan.water, .bazi-table td.td-zhi.water { color: #2563eb; }
+.bazi-table td.td-canggan { font-size: 14px; font-weight: 600; color: #303133; }
+.bazi-table td.td-fuxing { font-size: 13px; color: #606266; }
+.bazi-table td.td-kong { font-size: 13px; color: #909399; }
+.bazi-table td.td-nayin { font-size: 13px; color: #4b5563; }
+.bazi-table td.td-shensha { min-width: 80px; }
 .shensha-tag { display: inline-block; padding: 2px 8px; margin: 2px; font-size: 11px; background: #ecf5ff; color: #409eff; border-radius: 10px; }
 
-.wuxing-summary { text-align: center; margin-bottom: 24px; }
-.wx-pattern { font-size: 15px; color: #303133; margin-bottom: 12px; }
+.pattern-section { display: flex; gap: 12px; }
+.pattern-box { flex: 1; text-align: center; background: #f8f9fb; border-radius: 8px; padding: 14px 10px; }
+.pattern-label { font-size: 12px; color: #909399; margin-bottom: 4px; }
+.pattern-value { font-size: 20px; font-weight: 800; color: #1d1d1f; }
 .text-red { color: #dc2626; }
 .text-blue { color: #2563eb; }
-.wx-gods { display: flex; justify-content: center; gap: 12px; }
-.god-tag { padding: 4px 16px; border-radius: 16px; font-size: 13px; font-weight: 600; }
-.god-yong { background: #dcfce7; color: #16a34a; }
-.god-xi { background: #dbeafe; color: #2563eb; }
-.god-ji { background: #fee2e2; color: #dc2626; }
+
+.gods-section { display: flex; flex-direction: column; gap: 8px; }
+.god-item { display: flex; justify-content: space-between; align-items: center; padding: 10px 14px; border-radius: 8px; font-size: 14px; font-weight: 600; }
+.god-item.god-yong { background: #dcfce7; color: #16a34a; }
+.god-item.god-ji { background: #fee2e2; color: #dc2626; }
+.god-item.god-xi { background: #dbeafe; color: #2563eb; }
+.god-label { font-size: 12px; opacity: 0.8; }
+.god-value { font-size: 16px; }
+
+.radar-wrap { display: flex; justify-content: center; padding-top: 4px; }
+.radar-svg { width: 100%; max-width: 260px; height: auto; }
+.radar-fill { color: #6366f1; }
+.radar-stroke { color: #6366f1; }
 
 .wuxing-bars { max-width: 500px; margin: 0 auto; }
 .wx-bar-item { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
@@ -466,6 +652,8 @@ function getWuXingClass(char) { return wuXingGan[char] || wuXingZhi[char] || '' 
 .dy-gz { font-size: 22px; font-weight: 800; color: #1d1d1f; margin-bottom: 6px; }
 .dy-age { font-size: 12px; color: #409eff; font-weight: 600; }
 .dy-year { font-size: 11px; color: #909399; }
+.dy-shensha { margin-top: 6px; display: flex; flex-wrap: wrap; gap: 2px; justify-content: center; }
+.dy-shensha .shensha-tag { font-size: 10px; padding: 1px 6px; margin: 0; }
 
 .liunian-section { margin-top: 20px; }
 .section-sub-title { font-size: 14px; font-weight: 600; color: #303133; margin-bottom: 12px; }
@@ -473,6 +661,8 @@ function getWuXingClass(char) { return wuXingGan[char] || wuXingZhi[char] || '' 
 .ln-item { text-align: center; padding: 10px 16px; background: #f8f9fb; border-radius: 8px; min-width: 80px; }
 .ln-year { font-size: 13px; color: #909399; }
 .ln-gz { font-size: 16px; font-weight: 700; color: #1d1d1f; }
+.ln-shensha { margin-top: 4px; }
+.ln-shensha .shensha-tag { font-size: 10px; padding: 1px 6px; margin: 1px; }
 
 .interp-list { display: flex; flex-direction: column; gap: 20px; }
 .interp-item { display: flex; gap: 16px; padding: 20px; background: #f8f9fb; border-radius: 10px; }
@@ -482,7 +672,12 @@ function getWuXingClass(char) { return wuXingGan[char] || wuXingZhi[char] || '' 
 .interp-text { font-size: 14px; color: #4b5563; line-height: 1.7; }
 
 @media (max-width: 768px) {
-  .bazi-columns { grid-template-columns: repeat(2, 1fr); }
+  .chart-layout { grid-template-columns: 1fr; gap: 16px; }
+  .chart-left { overflow-x: auto; }
+  .bazi-table th, .bazi-table td { padding: 8px 6px; font-size: 13px; }
+  .bazi-table td.td-gan, .bazi-table td.td-zhi { font-size: 18px; }
+  .bazi-table .row-label { width: 48px; }
+  .brief-pillars { grid-template-columns: repeat(2, 1fr); }
   .date-info { flex-wrap: wrap; gap: 12px; }
   .date-divider { display: none; }
   .result-top { flex-direction: column; gap: 8px; align-items: flex-start; }
@@ -493,11 +688,12 @@ function getWuXingClass(char) { return wuXingGan[char] || wuXingZhi[char] || '' 
   .form-section { padding: 16px 12px; }
   .tabs { overflow-x: auto; }
   .tab { padding: 10px 16px; font-size: 13px; white-space: nowrap; }
-  .gz-cell { width: 44px; height: 44px; font-size: 22px; }
-  .bazi-columns { gap: 8px; }
-  .bazi-col { padding: 12px 8px; }
-  .wx-gods { flex-wrap: wrap; gap: 8px; }
-  .god-tag { font-size: 12px; padding: 3px 12px; }
+  .bazi-table td.td-gan, .bazi-table td.td-zhi { font-size: 16px; }
+  .bazi-table td.td-main-star { font-size: 13px; }
+  .shensha-tag { font-size: 10px; padding: 1px 6px; }
+  .brief-gz { font-size: 16px; padding: 6px 10px; }
+  .pattern-value { font-size: 16px; }
+  .god-value { font-size: 14px; }
   .interp-item { padding: 16px; gap: 12px; }
   .interp-icon { font-size: 22px; }
   .interp-text { font-size: 13px; }

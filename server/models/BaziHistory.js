@@ -34,6 +34,7 @@ module.exports = (sequelize, DataTypes) => {
     day_shensha: { type: DataTypes.TEXT, comment: '日神煞JSON' },
     hour_shensha: { type: DataTypes.TEXT, comment: '时神煞JSON' },
     ai_session: { type: DataTypes.TEXT('long'), comment: 'AI会话JSON' },
+    deleted_at: { type: DataTypes.DATE, allowNull: true, comment: 'deleted at' },
     user_id: { type: DataTypes.INTEGER, comment: '用户ID' },
   }, {
     tableName: 'bazi_history',

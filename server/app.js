@@ -155,6 +155,12 @@ console.log('数据库同步完成');
         allowNull: true,
       });
     }
+    if (baziHistoryTable && !baziHistoryTable.deleted_at) {
+      await sequelize.getQueryInterface().addColumn('bazi_history', 'deleted_at', {
+        type: sequelize.Sequelize.DATE,
+        allowNull: true,
+      });
+    }
 
     const usersTable = await sequelize.getQueryInterface().describeTable('users').catch(() => null);
     if (usersTable && !usersTable.xuanxue_daily_chart_limit) {
@@ -210,7 +216,7 @@ console.log('数据库同步完成');
         {
           name: 'super_admin', display_name: '超级管理员',
           description: '拥有系统全部权限',
-          permissions: ['dashboard', 'article', 'api', 'comment', 'menu', 'member', 'log', 'config', 'account', 'role', 'xuanxue', 'bazi', 'meihua', 'liuyao', 'ziwei', 'ai_model', 'skill'],
+          permissions: ['dashboard', 'article', 'api', 'comment', 'menu', 'member', 'log', 'config', 'account', 'role', 'xuanxue', 'bazi', 'meihua', 'liuyao', 'ziwei', 'ai_model', 'skill', 'card_key_unused', 'card_key_used'],
           status: 1, sort_order: 0,
         },
         {
@@ -353,6 +359,15 @@ console.log('数据库同步完成');
         ]);
       }
 
+      const unusedCardMenu = await db.Menu.findOne({ where: { path: '/admin/card-keys', type: 'admin' } });
+      if (unusedCardMenu && unusedCardMenu.permission !== 'card_key_unused') {
+        await unusedCardMenu.update({ permission: 'card_key_unused' });
+      }
+      const usedCardMenu = await db.Menu.findOne({ where: { path: '/admin/card-keys/used', type: 'admin' } });
+      if (usedCardMenu && usedCardMenu.permission !== 'card_key_used') {
+        await usedCardMenu.update({ permission: 'card_key_used' });
+      }
+
       const configGroup = await db.Menu.findOne({ where: { name: '站点配置', type: 'admin', is_group: 1 } });
       if (!configGroup) {
         const oldConfig = await db.Menu.findOne({ where: { name: '站点配置', type: 'admin', parent_id: 0 } });
@@ -389,10 +404,31 @@ console.log('数据库同步完成');
 
     }
 
+      const fixedConfigGroup = await db.Menu.findOne({ where: { name: '绔欑偣閰嶇疆', type: 'admin', is_group: 1 } });
+      if (fixedConfigGroup) {
+        const siteConfigMenu = await db.Menu.findOne({ where: { path: '/admin/config', type: 'admin' } });
+        if (siteConfigMenu) {
+          await siteConfigMenu.update({
+            parent_id: fixedConfigGroup.sort_order,
+            sort_order: fixedConfigGroup.sort_order * 10 + 1,
+            permission: 'config',
+          });
+        }
+
+        const emailConfigMenu = await db.Menu.findOne({ where: { path: '/admin/email-config', type: 'admin' } });
+        if (emailConfigMenu) {
+          await emailConfigMenu.update({
+            parent_id: fixedConfigGroup.sort_order,
+            sort_order: fixedConfigGroup.sort_order * 10 + 2,
+            permission: 'config',
+          });
+        }
+      }
+
     const superAdmin = await db.Role.findOne({ where: { name: 'super_admin' } });
     if (superAdmin) {
       const perms = superAdmin.permissions || [];
-      const needed = ['xuanxue','bazi','meihua','liuyao','ziwei','ai_model','skill','card_key'];
+      const needed = ['xuanxue','bazi','meihua','liuyao','ziwei','ai_model','skill','card_key','card_key_unused','card_key_used'];
       let updated = false;
       for (const p of needed) {
         if (!perms.includes(p)) { perms.push(p); updated = true; }

@@ -4,7 +4,7 @@
     <div class="admin-card">
       <div class="toolbar">
         <el-button type="primary" @click="handleAdd">新增角色</el-button>
-        <span></span>
+        <span />
       </div>
 
       <el-table :data="list" v-loading="loading" stripe>
@@ -32,8 +32,8 @@
               type="danger"
               link
               size="small"
-              @click="handleDelete(row)"
               :disabled="row.name === 'super_admin'"
+              @click="handleDelete(row)"
             >
               删除
             </el-button>
@@ -78,6 +78,7 @@
               :data="permTree"
               show-checkbox
               node-key="key"
+              default-expand-all
               :props="{ children: 'children', label: 'label' }"
               @check="onTreeCheck"
             />
@@ -96,20 +97,20 @@
 
       <template #footer>
         <el-button @click="dialogVisible = false">取消</el-button>
-        <el-button type="primary" @click="handleSubmit" :loading="submitting">确定</el-button>
+        <el-button type="primary" :loading="submitting" @click="handleSubmit">确定</el-button>
       </template>
     </el-dialog>
   </div>
 </template>
 
 <script setup>
-import { ref, onMounted, nextTick } from 'vue'
-import { getRoles, createRole, updateRole, deleteRole, getAdminMenus } from '../../api'
+import { nextTick, onMounted, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
+import { createRole, deleteRole, getAdminMenus, getRole, getRoles, updateRole } from '../../api'
 
 const permTree = ref([])
-const allLeafKeys = ref([])
-const permissionLeafMap = ref({})
+const allPermissionKeys = ref([])
+const permissionNodeMap = ref({})
 const treeRef = ref(null)
 
 const list = ref([])
@@ -121,43 +122,95 @@ const form = ref({})
 const checkAll = ref(false)
 const indeterminate = ref(false)
 
-const buildPermTree = menus => {
-  const groups = menus.filter(menu => menu.is_group && menu.parent_id === 0)
-  const items = menus.filter(menu => !menu.is_group && menu.parent_id === 0 && menu.permission)
-  const children = menus.filter(menu => !menu.is_group && menu.parent_id > 0 && menu.permission)
-
-  const tree = []
-  const leafKeys = []
-  const leafMap = {}
-
-  const registerLeaf = (menu, label = menu.name) => {
-    const key = `menu_${menu.id}`
-    leafKeys.push(key)
-    if (!leafMap[menu.permission]) leafMap[menu.permission] = []
-    leafMap[menu.permission].push(key)
-    return { key, permission: menu.permission, label }
+const normalizePermissionValue = permission => {
+  if (permission === 'card_key') {
+    return ['card_key_unused', 'card_key_used']
   }
+  return permission ? [permission] : []
+}
 
-  for (const group of groups) {
-    const groupChildren = children
-      .filter(child => child.parent_id === group.sort_order)
-      .map(child => registerLeaf(child))
+const normalizeMenus = menus => {
+  const rootGroups = menus.filter(menu => Number(menu.parent_id || 0) === 0 && !!menu.is_group)
+  const groupById = new Map(rootGroups.map(menu => [menu.id, menu]))
+  const groupBySortOrder = new Map()
 
-    if (groupChildren.length > 0) {
-      tree.push({
-        key: `group_${group.id}`,
-        label: group.name,
-        children: groupChildren,
-      })
+  rootGroups.forEach(menu => {
+    if (!groupBySortOrder.has(menu.sort_order)) {
+      groupBySortOrder.set(menu.sort_order, [])
     }
+    groupBySortOrder.get(menu.sort_order).push(menu)
+  })
+
+  return menus.map(menu => {
+    const rawParentId = Number(menu.parent_id || 0)
+    let normalizedParentId = 0
+
+    if (rawParentId > 0) {
+      const legacyMatch = groupBySortOrder.get(rawParentId) || []
+      if (legacyMatch.length === 1) {
+        normalizedParentId = legacyMatch[0].id
+      } else if (groupById.has(rawParentId)) {
+        normalizedParentId = rawParentId
+      }
+    }
+
+    return {
+      ...menu,
+      parent_id: normalizedParentId,
+    }
+  })
+}
+
+const buildPermTree = menus => {
+  const normalizedMenus = normalizeMenus(menus)
+  const childrenMap = new Map()
+  const permissionKeys = []
+  const permissionMap = {}
+
+  const registerPermissionNode = menu => {
+    const key = `menu_${menu.id}`
+    permissionKeys.push(key)
+    normalizePermissionValue(menu.permission).forEach(permission => {
+      if (!permissionMap[permission]) permissionMap[permission] = []
+      permissionMap[permission].push(key)
+    })
+    return key
   }
 
-  for (const item of items) {
-    tree.push(registerLeaf(item))
+  normalizedMenus.forEach(menu => {
+    const parentId = Number(menu.parent_id || 0)
+    if (!childrenMap.has(parentId)) {
+      childrenMap.set(parentId, [])
+    }
+    childrenMap.get(parentId).push(menu)
+  })
+
+  const buildNode = menu => {
+    const children = (childrenMap.get(menu.id) || [])
+      .sort((a, b) => (a.sort_order - b.sort_order) || (a.id - b.id))
+      .map(child => buildNode(child))
+      .filter(Boolean)
+
+    const hasPermission = Boolean(menu.permission)
+    if (!hasPermission && !children.length) return null
+
+    const node = {
+      key: hasPermission ? registerPermissionNode(menu) : `group_${menu.id}`,
+      label: menu.name,
+      children,
+    }
+
+    if (hasPermission) node.permission = menu.permission
+    return node
   }
 
-  allLeafKeys.value = leafKeys
-  permissionLeafMap.value = leafMap
+  const tree = (childrenMap.get(0) || [])
+    .sort((a, b) => (a.sort_order - b.sort_order) || (a.id - b.id))
+    .map(menu => buildNode(menu))
+    .filter(Boolean)
+
+  allPermissionKeys.value = permissionKeys
+  permissionNodeMap.value = permissionMap
   return tree
 }
 
@@ -172,8 +225,11 @@ const loadPermissions = async () => {
 
 const updateCheckState = () => {
   if (!treeRef.value) return
-  const checked = treeRef.value.getCheckedKeys().filter(key => key.startsWith('menu_'))
-  const total = allLeafKeys.value.length
+  const checked = [
+    ...treeRef.value.getCheckedKeys(),
+    ...treeRef.value.getHalfCheckedKeys(),
+  ].filter(key => String(key).startsWith('menu_'))
+  const total = allPermissionKeys.value.length
   checkAll.value = total > 0 && checked.length === total
   indeterminate.value = checked.length > 0 && checked.length < total
 }
@@ -181,22 +237,34 @@ const updateCheckState = () => {
 const permissionsToTreeKeys = (permissions = []) => {
   const keys = new Set()
   permissions.forEach(permission => {
-    ;(permissionLeafMap.value[permission] || []).forEach(key => keys.add(key))
+    ;(permissionNodeMap.value[permission] || []).forEach(key => keys.add(key))
   })
   return Array.from(keys)
 }
 
+const applyTreeSelection = async permissions => {
+  await nextTick()
+  const keys = permissionsToTreeKeys(permissions)
+  treeRef.value?.setCheckedKeys(keys)
+  updateCheckState()
+}
+
 const getSelectedPermissions = () => {
   if (!treeRef.value) return []
-  const checkedKeys = new Set(treeRef.value.getCheckedKeys().filter(key => key.startsWith('menu_')))
-  return Object.entries(permissionLeafMap.value)
+  const checkedKeys = new Set(
+    [
+      ...treeRef.value.getCheckedKeys(),
+      ...treeRef.value.getHalfCheckedKeys(),
+    ].filter(key => String(key).startsWith('menu_'))
+  )
+  return Object.entries(permissionNodeMap.value)
     .filter(([, keys]) => keys.some(key => checkedKeys.has(key)))
     .map(([permission]) => permission)
 }
 
 const handleCheckAll = checked => {
   if (!treeRef.value) return
-  treeRef.value.setCheckedKeys(checked ? allLeafKeys.value : [])
+  treeRef.value.setCheckedKeys(checked ? allPermissionKeys.value : [])
   updateCheckState()
 }
 
@@ -226,16 +294,19 @@ const handleAdd = async () => {
   checkAll.value = false
   indeterminate.value = false
   dialogVisible.value = true
-  await nextTick()
-  treeRef.value?.setCheckedKeys([])
+  await applyTreeSelection([])
 }
 
 const handleEdit = async row => {
-  form.value = { ...row, permissions: [...(row.permissions || [])] }
+  const detailRes = await getRole(row.id).catch(() => null)
+  const roleData = detailRes?.code === 200 ? detailRes.data : row
+  form.value = {
+    ...roleData,
+    permissions: Array.isArray(roleData.permissions) ? [...roleData.permissions] : [],
+  }
   dialogVisible.value = true
-  await nextTick()
-  treeRef.value?.setCheckedKeys(permissionsToTreeKeys(form.value.permissions))
-  updateCheckState()
+  await loadPermissions()
+  await applyTreeSelection(form.value.permissions)
 }
 
 const handleSubmit = async () => {
@@ -254,7 +325,7 @@ const handleSubmit = async () => {
     if (res.code === 200) {
       ElMessage.success('操作成功')
       dialogVisible.value = false
-      loadData()
+      await loadData()
     } else {
       ElMessage.error(res.msg || '操作失败')
     }
@@ -276,9 +347,9 @@ const handleDelete = async row => {
   }
 }
 
-onMounted(() => {
-  loadPermissions()
-  loadData()
+onMounted(async () => {
+  await loadPermissions()
+  await loadData()
 })
 </script>
 
@@ -286,17 +357,17 @@ onMounted(() => {
 @use '../../assets/styles/admin.scss';
 
 .perm-tree-wrap {
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  padding: 12px 16px;
+  width: 100%;
   max-height: 360px;
   overflow-y: auto;
-  width: 100%;
+  padding: 12px 16px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
 }
 
 .perm-tree-header {
-  padding-bottom: 8px;
   margin-bottom: 8px;
+  padding-bottom: 8px;
   border-bottom: 1px solid var(--border);
 }
 </style>

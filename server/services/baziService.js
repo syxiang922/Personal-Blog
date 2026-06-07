@@ -14,16 +14,20 @@ function parseAiSession(value) {
 
 function normalizeAiSession(session) {
   if (!session || typeof session !== 'object') return null;
-  return {
-    sourcePrompt: typeof session.sourcePrompt === 'string' ? session.sourcePrompt : '',
-    pillars: session.pillars && typeof session.pillars === 'object' ? session.pillars : {},
-    shishen: session.shishen && typeof session.shishen === 'object' ? session.shishen : {},
-    nayin: session.nayin && typeof session.nayin === 'object' ? session.nayin : {},
-    dayMaster: typeof session.dayMaster === 'string' ? session.dayMaster : '',
-    pattern: typeof session.pattern === 'string' ? session.pattern : '',
-    usefulGod: typeof session.usefulGod === 'string' ? session.usefulGod : '',
+    return {
+      sourcePrompt: typeof session.sourcePrompt === 'string' ? session.sourcePrompt : '',
+      pillars: session.pillars && typeof session.pillars === 'object' ? session.pillars : {},
+      shishen: session.shishen && typeof session.shishen === 'object' ? session.shishen : {},
+      canggan: session.canggan && typeof session.canggan === 'object' ? session.canggan : {},
+      shensha: session.shensha && typeof session.shensha === 'object' ? session.shensha : {},
+      nayin: session.nayin && typeof session.nayin === 'object' ? session.nayin : {},
+      wuxingProfile: session.wuxingProfile && typeof session.wuxingProfile === 'object' ? session.wuxingProfile : {},
+      dayMaster: typeof session.dayMaster === 'string' ? session.dayMaster : '',
+      pattern: typeof session.pattern === 'string' ? session.pattern : '',
+      usefulGod: typeof session.usefulGod === 'string' ? session.usefulGod : '',
     avoidGod: typeof session.avoidGod === 'string' ? session.avoidGod : '',
     wuxingSummary: Array.isArray(session.wuxingSummary) ? session.wuxingSummary.slice(0, 20) : [],
+    chartData: session.chartData && typeof session.chartData === 'object' ? session.chartData : {},
     displayMessages: Array.isArray(session.displayMessages)
       ? session.displayMessages
         .filter(item => item && typeof item === 'object' && (item.role === 'user' || item.role === 'assistant'))
@@ -73,25 +77,82 @@ function getNayin(gan, zhi) {
   return NAYIN_TABLE[ganIdx * 6 + Math.floor(zhiIdx / 2)] || '';
 }
 
-const SHISHEN_NAME = ['比肩', '劫财', '食神', '伤官', '偏财', '正财', '七杀', '正官', '偏印', '正印'];
-
-function getShiShen(dayGan, targetGan) {
-  const dayIdx = TIAN_GAN.indexOf(dayGan);
-  const targetIdx = TIAN_GAN.indexOf(targetGan);
-  const dayWx = dayIdx % 5;
-  const targetWx = targetIdx % 5;
-  const isSame = dayIdx % 2 === targetIdx % 2;
-  const diff = (targetWx - dayWx + 5) % 5;
-  const base = diff * 2;
-  return isSame ? SHISHEN_NAME[base] : SHISHEN_NAME[base + 1];
+function getNayinElement(nayin = '') {
+  if (!nayin) return '';
+  if (nayin.includes('金')) return '金';
+  if (nayin.includes('木')) return '木';
+  if (nayin.includes('水')) return '水';
+  if (nayin.includes('火')) return '火';
+  if (nayin.includes('土')) return '土';
+  return '';
 }
 
-function calcDaYun(yearGanIndex, baziMonthGanIndex, baziMonthZhiIndex, gender, solarYear) {
+const JIE_BASE = {
+  0:  { base: 6.11,  month: 1 },   // 小寒
+  2:  { base: 4.81,  month: 2 },   // 立春
+  4:  { base: 5.63,  month: 3 },   // 惊蛰
+  6:  { base: 5.59,  month: 4 },   // 清明
+  8:  { base: 5.52,  month: 5 },   // 立夏
+  10: { base: 6.04,  month: 6 },   // 芒种
+  12: { base: 7.25,  month: 7 },   // 小暑
+  14: { base: 7.85,  month: 8 },   // 立秋
+  16: { base: 8.96,  month: 9 },   // 白露
+  18: { base: 9.14,  month: 10 },  // 寒露
+  20: { base: 7.86,  month: 11 },  // 立冬
+  22: { base: 7.18,  month: 12 },  // 大雪
+};
+
+const MONTH_ZHI_TO_JIE = [22, 0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20];
+
+function getJieDate(year, jieIndex) {
+  const info = JIE_BASE[jieIndex];
+  if (!info) return null;
+  const D = info.base + 0.2422 * (year - 1900) - Math.floor((year - 1900) / 4);
+  return new Date(year, info.month - 1, Math.floor(D));
+}
+
+function calcStartAge(yearGanIndex, baziMonthZhiIndex, gender, solarYear, solarMonth, solarDay) {
   const isYangYear = yearGanIndex % 2 === 0;
   const isMale = gender === '男';
   const forward = (isYangYear && isMale) || (!isYangYear && !isMale);
 
-  const startAge = forward ? (3 - (baziMonthZhiIndex % 3)) % 3 || 3 : ((baziMonthZhiIndex % 3) || 3);
+  const thisJieIdx = MONTH_ZHI_TO_JIE[baziMonthZhiIndex];
+  const nextJieIdx = MONTH_ZHI_TO_JIE[(baziMonthZhiIndex + 1) % 12];
+
+  const birthDate = new Date(solarYear, solarMonth - 1, solarDay);
+
+  let targetJieIdx, targetYear;
+  if (forward) {
+    targetJieIdx = nextJieIdx;
+    targetYear = solarYear;
+    if (nextJieIdx < thisJieIdx) targetYear += 1;
+  } else {
+    targetJieIdx = thisJieIdx;
+    targetYear = solarYear;
+    if (thisJieIdx > nextJieIdx) targetYear -= 1;
+  }
+
+  const targetDate = getJieDate(targetYear, targetJieIdx);
+  if (!targetDate) return 1;
+
+  let daysDiff;
+  if (forward) {
+    daysDiff = (targetDate.getTime() - birthDate.getTime()) / (1000 * 60 * 60 * 24);
+  } else {
+    daysDiff = (birthDate.getTime() - targetDate.getTime()) / (1000 * 60 * 60 * 24);
+  }
+  if (daysDiff < 0) daysDiff = 0;
+
+  const zhouSui = Math.ceil(daysDiff / 3);
+  return Math.max(zhouSui + 1, 1);
+}
+
+function calcDaYun(yearGanIndex, baziMonthGanIndex, baziMonthZhiIndex, gender, solarYear, solarMonth, solarDay, shenshaRefs = {}) {
+  const isYangYear = yearGanIndex % 2 === 0;
+  const isMale = gender === '男';
+  const forward = (isYangYear && isMale) || (!isYangYear && !isMale);
+
+  const startAge = calcStartAge(yearGanIndex, baziMonthZhiIndex, gender, solarYear, solarMonth, solarDay);
 
   const dayunList = [];
   for (let i = 0; i < 8; i++) {
@@ -100,20 +161,153 @@ function calcDaYun(yearGanIndex, baziMonthGanIndex, baziMonthZhiIndex, gender, s
     const zhiIdx = ((baziMonthZhiIndex + step) % 12 + 12) % 12;
     const age = startAge + i * 10;
     if (age > 120) break;
+    const gan = TIAN_GAN[ganIdx];
+    const zhi = DI_ZHI[zhiIdx];
+    const ganZhi = gan + zhi;
     dayunList.push({
-      gan: TIAN_GAN[ganIdx],
-      zhi: DI_ZHI[zhiIdx],
-      ganZhi: TIAN_GAN[ganIdx] + DI_ZHI[zhiIdx],
+      gan, zhi, ganZhi,
       startAge: age,
       endAge: age + 9,
-      startYear: solarYear + age,
-      endYear: solarYear + age + 9,
+      startYear: solarYear + age - 1,
+      endYear: solarYear + age - 1 + 9,
+      shensha: getShenSha(gan, zhi, { ...shenshaRefs, pillarKey: '' }),
     });
   }
   return dayunList;
 }
 
-function calcLiuNian(dayGan, startYear, count) {
+const SHISHEN_NAME = ['比肩', '劫财', '食神', '伤官', '偏财', '正财', '七杀', '正官', '偏印', '正印'];
+
+function getShiShen(dayGan, targetGan) {
+  const dayIdx = TIAN_GAN.indexOf(dayGan);
+  const targetIdx = TIAN_GAN.indexOf(targetGan);
+  if (dayIdx < 0 || targetIdx < 0) return '';
+  const dayWx = Math.floor(dayIdx / 2);
+  const targetWx = Math.floor(targetIdx / 2);
+  const isSame = dayIdx % 2 === targetIdx % 2;
+  const diff = (targetWx - dayWx + 5) % 5;
+  const base = diff * 2;
+  return isSame ? SHISHEN_NAME[base] : SHISHEN_NAME[base + 1];
+}
+
+function getZhiShiShen(dayGan, zhi) {
+  const cangGanList = ZHI_CANGGAN[zhi] || [];
+  const primaryGan = cangGanList[0];
+  return primaryGan ? getShiShen(dayGan, primaryGan) : '';
+}
+
+function buildShiShenFromBazi(bazi) {
+  const dayGan = bazi?.day?.gan;
+  const result = {};
+  ['year', 'month', 'day', 'hour'].forEach(pos => {
+    const pillar = bazi?.[pos] || {};
+    result[pos] = {
+      gan: getShiShen(dayGan, pillar.gan),
+      zhi: getZhiShiShen(dayGan, pillar.zhi),
+      cangGan: (ZHI_CANGGAN[pillar.zhi] || []).map(cg => ({ gan: cg, shiShen: getShiShen(dayGan, cg) })),
+    };
+  });
+  return result;
+}
+
+function buildStructuredSourceData(sourceData = {}) {
+  const bazi = sourceData.bazi || {};
+  const shiShen = sourceData.shiShen || buildShiShenFromBazi(bazi);
+  const wuxing = sourceData.wuxing || {};
+  return {
+    name: sourceData.name || '',
+    gender: sourceData.gender || '',
+    solar: sourceData.solar || null,
+    lunar: sourceData.lunar || null,
+    trueSolarTime: sourceData.trueSolarTime || null,
+    bazi: {
+      year: { gan: bazi.year?.gan || '', zhi: bazi.year?.zhi || '', nayin: bazi.year?.nayin || '' },
+      month: { gan: bazi.month?.gan || '', zhi: bazi.month?.zhi || '', nayin: bazi.month?.nayin || '' },
+      day: { gan: bazi.day?.gan || '', zhi: bazi.day?.zhi || '', nayin: bazi.day?.nayin || '' },
+      hour: { gan: bazi.hour?.gan || '', zhi: bazi.hour?.zhi || '', nayin: bazi.hour?.nayin || '' },
+    },
+    shiShen,
+    shensha: {
+      year: Array.isArray(bazi.year?.shensha) ? bazi.year.shensha : [],
+      month: Array.isArray(bazi.month?.shensha) ? bazi.month.shensha : [],
+      day: Array.isArray(bazi.day?.shensha) ? bazi.day.shensha : [],
+      hour: Array.isArray(bazi.hour?.shensha) ? bazi.hour.shensha : [],
+    },
+    wuxing: {
+      count: wuxing.count || {},
+      percent: wuxing.percent || {},
+      dayWx: wuxing.dayWx || '',
+      strongest: wuxing.strongest || '',
+      weakest: wuxing.weakest || '',
+      pattern: wuxing.pattern || '',
+      yongShen: wuxing.yongShen || '',
+      xiShen: wuxing.xiShen || '',
+      jiShen: wuxing.jiShen || '',
+    },
+  };
+}
+
+function buildFallbackStructuredResult(sourceData = {}) {
+  const compact = buildStructuredSourceData(sourceData);
+  const bazi = compact.bazi || {};
+  const shiShen = compact.shiShen || {};
+  const wuxing = compact.wuxing || {};
+  const pillars = {
+    year: `${bazi.year?.gan || ''}${bazi.year?.zhi || ''}`,
+    month: `${bazi.month?.gan || ''}${bazi.month?.zhi || ''}`,
+    day: `${bazi.day?.gan || ''}${bazi.day?.zhi || ''}`,
+    hour: `${bazi.hour?.gan || ''}${bazi.hour?.zhi || ''}`,
+  };
+  const canggan = {};
+  ['year', 'month', 'day', 'hour'].forEach(pos => {
+    canggan[pos] = Array.isArray(shiShen?.[pos]?.cangGan)
+      ? shiShen[pos].cangGan.map(item => ({
+        gan: item?.gan || '',
+        shishen: item?.shiShen || item?.shishen || '',
+      }))
+      : [];
+  });
+
+  const summary = [];
+  if (wuxing.pattern) summary.push(`日主${wuxing.pattern}`)
+  if (wuxing.strongest && wuxing.percent?.[wuxing.strongest] != null) {
+    summary.push(`${wuxing.strongest}最旺，占${wuxing.percent[wuxing.strongest]}%`)
+  }
+  if (wuxing.weakest && wuxing.percent?.[wuxing.weakest] != null) {
+    summary.push(`${wuxing.weakest}偏弱，占${wuxing.percent[wuxing.weakest]}%`)
+  }
+  if (wuxing.yongShen) summary.push(`用神取${wuxing.yongShen}`)
+
+  return {
+    pillars,
+    shishen: {
+      year: { gan: shiShen.year?.gan || '', zhi: shiShen.year?.zhi || '' },
+      month: { gan: shiShen.month?.gan || '', zhi: shiShen.month?.zhi || '' },
+      day: { gan: shiShen.day?.gan || '', zhi: shiShen.day?.zhi || '' },
+      hour: { gan: shiShen.hour?.gan || '', zhi: shiShen.hour?.zhi || '' },
+    },
+    canggan,
+    shensha: {
+      year: Array.isArray(sourceData?.bazi?.year?.shensha) ? sourceData.bazi.year.shensha : [],
+      month: Array.isArray(sourceData?.bazi?.month?.shensha) ? sourceData.bazi.month.shensha : [],
+      day: Array.isArray(sourceData?.bazi?.day?.shensha) ? sourceData.bazi.day.shensha : [],
+      hour: Array.isArray(sourceData?.bazi?.hour?.shensha) ? sourceData.bazi.hour.shensha : [],
+    },
+    nayin: {
+      year: bazi.year?.nayin || '',
+      month: bazi.month?.nayin || '',
+      day: bazi.day?.nayin || '',
+      hour: bazi.hour?.nayin || '',
+    },
+    dayMaster: bazi.day?.gan || '',
+    pattern: wuxing.pattern || '',
+    usefulGod: wuxing.yongShen || '',
+    avoidGod: wuxing.jiShen || '',
+    wuxingSummary: summary.slice(0, 4),
+  };
+}
+
+function calcLiuNian(dayGan, startYear, count, shenshaRefs = {}) {
   const list = [];
   for (let i = 0; i < count; i++) {
     const y = startYear + i;
@@ -121,24 +315,49 @@ function calcLiuNian(dayGan, startYear, count) {
     const zhiIdx = (y - 4) % 12;
     const gan = TIAN_GAN[ganIdx < 0 ? ganIdx + 10 : ganIdx];
     const zhi = DI_ZHI[zhiIdx < 0 ? zhiIdx + 12 : zhiIdx];
-    list.push({ year: y, gan, zhi, ganZhi: gan + zhi });
+    list.push({
+      year: y, gan, zhi, ganZhi: gan + zhi,
+      shensha: getShenSha(gan, zhi, { ...shenshaRefs, pillarKey: '' }),
+    });
   }
   return list;
 }
 
+function calcXiaoYun(hourGanIndex, hourZhiIndex, gender, yearGanIndex, solarYear, referenceYear = new Date().getFullYear()) {
+  const isYangYear = yearGanIndex % 2 === 0;
+  const isMale = gender === '男';
+  const forward = (isYangYear && isMale) || (!isYangYear && !isMale);
+  const age = Math.max(referenceYear - solarYear + 1, 1);
+  const step = forward ? age : -age;
+  const ganIndex = ((hourGanIndex + step) % 10 + 10) % 10;
+  const zhiIndex = ((hourZhiIndex + step) % 12 + 12) % 12;
+  return {
+    age,
+    year: referenceYear,
+    gan: TIAN_GAN[ganIndex],
+    zhi: DI_ZHI[zhiIndex],
+    ganZhi: `${TIAN_GAN[ganIndex]}${DI_ZHI[zhiIndex]}`,
+    direction: forward ? '顺行' : '逆行',
+  };
+}
+
 function analyzeWuXing(bazi) {
   const count = { '木': 0, '火': 0, '土': 0, '金': 0, '水': 0 };
-  const sources = [];
+  const GAN_WEIGHT = 1;
+  const ZHI_WEIGHT = 1;
+  const MONTH_BRANCH_WEIGHT = 2.2;
+  const CANGGAN_WEIGHT = 0.3;
+  const MONTH_CANGGAN_WEIGHT = 0.45;
 
   ['year', 'month', 'day', 'hour'].forEach(pos => {
     const gWx = GAN_WUXING[bazi[pos].gan];
     const zWx = ZHI_WUXING[bazi[pos].zhi];
-    count[gWx]++;
-    count[zWx]++;
-    sources.push({ pos, type: '天干', char: bazi[pos].gan, wuxing: gWx });
-    sources.push({ pos, type: '地支', char: bazi[pos].zhi, wuxing: zWx });
+    const branchWeight = pos === 'month' ? MONTH_BRANCH_WEIGHT : ZHI_WEIGHT;
+    const hiddenStemWeight = pos === 'month' ? MONTH_CANGGAN_WEIGHT : CANGGAN_WEIGHT;
+    count[gWx] += GAN_WEIGHT;
+    count[zWx] += branchWeight;
     (ZHI_CANGGAN[bazi[pos].zhi] || []).forEach(cg => {
-      count[GAN_WUXING[cg]] += 0.3;
+      count[GAN_WUXING[cg]] += hiddenStemWeight;
     });
   });
 
@@ -214,7 +433,7 @@ function genInterpretation(bazi, wuxing, gender) {
 
   const zhiShiShen = {};
   ['year', 'month', 'day', 'hour'].forEach(pos => {
-    zhiShiShen[pos] = getShiShen(dayGan, bazi[pos].zhi);
+    zhiShiShen[pos] = getZhiShiShen(dayGan, bazi[pos].zhi);
   });
 
   let marriage = '';
@@ -265,9 +484,9 @@ function leapDays(y) { if (leapMonth(y)) return (lunarInfo[y - 1900] & 0x10000) 
 function monthDays(y, m) { return (lunarInfo[y - 1900] & (0x10000 >> m)) ? 30 : 29; }
 
 function solarToLunar(year, month, day) {
-  const baseDate = new Date(1900, 0, 31);
-  const objDate = new Date(year, month - 1, day);
-  let offset = Math.floor((objDate - baseDate) / 86400000);
+  const baseTime = Date.UTC(1900, 0, 31);
+  const objTime = Date.UTC(year, month - 1, day);
+  let offset = Math.floor((objTime - baseTime) / 86400000);
   let lunarYear, lunarMonth, lunarDay, isLeap = false;
   for (lunarYear = 1900; lunarYear < 2101 && offset > 0; lunarYear++) offset -= lYearDays(lunarYear);
   if (offset < 0) { offset += lYearDays(--lunarYear); }
@@ -284,7 +503,7 @@ function solarToLunar(year, month, day) {
 }
 
 function lunarToSolar(lunarYear, lunarMonth, lunarDay, isLeap = false) {
-  const baseDate = new Date(1900, 0, 31);
+  const baseTime = Date.UTC(1900, 0, 31);
   let offset = 0;
   for (let y = 1900; y < lunarYear; y++) offset += lYearDays(y);
   const leap = leapMonth(lunarYear);
@@ -292,8 +511,8 @@ function lunarToSolar(lunarYear, lunarMonth, lunarDay, isLeap = false) {
   if (isLeap && lunarMonth === leap) offset += monthDays(lunarYear, lunarMonth);
   else if (leap > 0 && lunarMonth > leap && !isLeap) offset += leapDays(lunarYear);
   offset += lunarDay - 1;
-  const solarDate = new Date(baseDate.getTime() + offset * 86400000);
-  return { year: solarDate.getFullYear(), month: solarDate.getMonth() + 1, day: solarDate.getDate() };
+  const solarDate = new Date(baseTime + offset * 86400000);
+  return { year: solarDate.getUTCFullYear(), month: solarDate.getUTCMonth() + 1, day: solarDate.getUTCDate() };
 }
 
 function getJDN(year, month, day) {
@@ -309,11 +528,42 @@ function getYearGanZhi(year) {
   return { gan: TIAN_GAN[ganIndex < 0 ? ganIndex + 10 : ganIndex], zhi: DI_ZHI[zhiIndex < 0 ? zhiIndex + 12 : zhiIndex], ganIndex: ganIndex < 0 ? ganIndex + 10 : ganIndex, zhiIndex: zhiIndex < 0 ? zhiIndex + 12 : zhiIndex };
 }
 
-function getMonthGanZhi(yearGanIndex, solarMonth) {
+// 八字建月以节令切换，不直接按公历自然月。
+// 这里按常用节令交接日近似处理：
+// 小寒(1/6) 丑月、立春(2/4) 寅月、惊蛰(3/6) 卯月、清明(4/5) 辰月、
+// 立夏(5/6) 巳月、芒种(6/6) 午月、小暑(7/7) 未月、立秋(8/8) 申月、
+// 白露(9/8) 酉月、寒露(10/8) 戌月、立冬(11/8) 亥月、大雪(12/7) 子月。
+function getBaziMonthOrder(solarMonth, solarDay) {
+  const boundaries = {
+    1: { day: 6, before: 11, after: 0 },
+    2: { day: 4, before: 11, after: 0 },
+    3: { day: 6, before: 0, after: 1 },
+    4: { day: 5, before: 1, after: 2 },
+    5: { day: 6, before: 2, after: 3 },
+    6: { day: 6, before: 3, after: 4 },
+    7: { day: 7, before: 4, after: 5 },
+    8: { day: 8, before: 5, after: 6 },
+    9: { day: 8, before: 6, after: 7 },
+    10: { day: 8, before: 7, after: 8 },
+    11: { day: 8, before: 8, after: 9 },
+    12: { day: 7, before: 9, after: 10 },
+  };
+  const rule = boundaries[solarMonth];
+  if (!rule) return 0;
+  return solarDay >= rule.day ? rule.after : rule.before;
+}
+
+function getYearGanZhiBySolarDate(year, month, day) {
+  // 八字年柱以立春为界，立春前仍按上一年计算。
+  const adjustedYear = (month < 2 || (month === 2 && day < 4)) ? year - 1 : year;
+  return getYearGanZhi(adjustedYear);
+}
+
+function getMonthGanZhi(yearGanIndex, solarMonth, solarDay) {
   const monthGanBase = ((yearGanIndex % 5) * 2 + 2) % 10;
-  const baziMonth = solarMonth >= 2 ? solarMonth - 1 : 12;
-  const ganIndex = (monthGanBase + baziMonth - 1) % 10;
-  const zhiIndex = (baziMonth + 1) % 12;
+  const monthOrder = getBaziMonthOrder(solarMonth, solarDay);
+  const ganIndex = (monthGanBase + monthOrder) % 10;
+  const zhiIndex = (2 + monthOrder) % 12;
   return { gan: TIAN_GAN[ganIndex], zhi: DI_ZHI[zhiIndex], ganIndex, zhiIndex };
 }
 
@@ -336,19 +586,151 @@ function getKongWang(ganIndex, zhiIndex) {
   return DI_ZHI[(diff + 10) % 12] + DI_ZHI[(diff + 11) % 12];
 }
 
-function getShenSha(gan, zhi, ganIndex, zhiIndex, yearZhi) {
-  const shensha = [];
-  const tianYiMap = { '甲': '丑未', '戊': '丑未', '乙': '申子', '己': '申子', '丙': '亥酉', '丁': '亥酉', '壬': '巳卯', '癸': '巳卯', '庚': '丑未', '辛': '寅午' };
-  if (tianYiMap[gan] && tianYiMap[gan].includes(zhi)) shensha.push('天乙贵人');
-  const wenChang = { '甲': '巳', '乙': '午', '丙': '申', '丁': '酉', '戊': '申', '己': '酉', '庚': '亥', '辛': '子', '壬': '寅', '癸': '卯' };
-  if (wenChang[gan] === zhi) shensha.push('文昌');
-  const luShen = { '甲': '寅', '乙': '卯', '丙': '巳', '丁': '午', '戊': '巳', '己': '午', '庚': '申', '辛': '酉', '壬': '亥', '癸': '子' };
-  if (luShen[gan] === zhi) shensha.push('禄神');
-  const yangRen = { '甲': '卯', '乙': '寅', '丙': '午', '丁': '巳', '戊': '午', '己': '巳', '庚': '酉', '辛': '申', '壬': '子', '癸': '亥' };
-  if (yangRen[gan] === zhi) shensha.push('羊刃');
-  const huaGaiMap = { '寅': '戌', '午': '戌', '戌': '戌', '申': '辰', '子': '辰', '辰': '辰', '巳': '丑', '酉': '丑', '丑': '丑', '亥': '未', '卯': '未', '未': '未' };
-  if (huaGaiMap[yearZhi] === zhi) shensha.push('华盖');
-  return shensha;
+function getShenSha(targetGan, targetZhi, refs = {}) {
+  const {
+    yearGan = '',
+    yearZhi = '',
+    monthZhi = '',
+    dayGan = '',
+    dayZhi = '',
+    hourZhi = '',
+    yearNayin = '',
+    pillarKey = '',
+  } = refs;
+
+  const shensha = new Set();
+  const refGans = [dayGan, yearGan].filter(Boolean);
+  const refZhis = [dayZhi, yearZhi].filter(Boolean);
+
+  const addByStemBranchMap = (name, map, stems = refGans) => {
+    stems.forEach(stem => {
+      if (map[stem] && map[stem].includes(targetZhi)) shensha.add(name);
+    });
+  };
+
+  const addByBranchMap = (name, map, zhis = refZhis) => {
+    zhis.forEach(branch => {
+      if (map[branch] === targetZhi) shensha.add(name);
+    });
+  };
+
+  addByStemBranchMap('天乙贵人', { '甲': '丑未', '戊': '丑未', '庚': '丑未', '乙': '申子', '己': '申子', '丙': '亥酉', '丁': '亥酉', '壬': '巳卯', '癸': '巳卯', '辛': '寅午' });
+  addByStemBranchMap('太极贵人', { '甲': '子午', '乙': '子午', '丙': '卯酉', '丁': '卯酉', '戊': '辰戌丑未', '己': '辰戌丑未', '庚': '寅亥', '辛': '寅亥', '壬': '巳申', '癸': '巳申' });
+  addByStemBranchMap('文昌贵人', { '甲': '巳', '乙': '午', '丙': '申', '丁': '酉', '戊': '申', '己': '酉', '庚': '亥', '辛': '子', '壬': '寅', '癸': '卯' });
+  addByStemBranchMap('国印贵人', { '甲': '戌', '乙': '亥', '丙': '丑', '丁': '寅', '戊': '丑', '己': '寅', '庚': '辰', '辛': '巳', '壬': '未', '癸': '申' });
+  addByStemBranchMap('天厨贵人', { '甲': '巳', '乙': '午', '丙': '巳', '丁': '午', '戊': '申', '己': '酉', '庚': '亥', '辛': '子', '壬': '寅', '癸': '卯' });
+  addByStemBranchMap('词馆', { '甲': '寅', '乙': '卯', '丙': '巳', '丁': '午', '戊': '巳', '己': '午', '庚': '申', '辛': '酉', '壬': '亥', '癸': '子' });
+  addByStemBranchMap('禄神', { '甲': '寅', '乙': '卯', '丙': '巳', '丁': '午', '戊': '巳', '己': '午', '庚': '申', '辛': '酉', '壬': '亥', '癸': '子' }, [dayGan].filter(Boolean));
+  addByStemBranchMap('羊刃', { '甲': '卯', '乙': '寅', '丙': '午', '丁': '巳', '戊': '午', '己': '巳', '庚': '酉', '辛': '申', '壬': '子', '癸': '亥' }, [dayGan].filter(Boolean));
+  addByStemBranchMap('学堂', { '甲': '亥', '乙': '午', '丙': '寅', '丁': '酉', '戊': '寅', '己': '酉', '庚': '巳', '辛': '子', '壬': '申', '癸': '卯' });
+  addByStemBranchMap('金舆', { '甲': '辰', '乙': '巳', '丙': '未', '丁': '申', '戊': '未', '己': '申', '庚': '戌', '辛': '亥', '壬': '丑', '癸': '寅' });
+  addByStemBranchMap('天官贵人', { '甲': '未', '乙': '辰', '丙': '巳', '丁': '寅', '戊': '巳', '己': '寅', '庚': '戌', '辛': '未', '壬': '申', '癸': '巳' });
+  addByStemBranchMap('福星贵人', { '甲': '寅', '乙': '丑', '丙': '子', '丁': '亥', '戊': '申', '己': '未', '庚': '午', '辛': '巳', '壬': '辰', '癸': '卯' });
+  addByStemBranchMap('红艳煞', { '甲': '午', '乙': '午', '丙': '寅', '丁': '未', '戊': '辰', '己': '辰', '庚': '戌', '辛': '酉', '壬': '子', '癸': '申' }, [dayGan].filter(Boolean));
+
+  addByBranchMap('桃花', { '申': '酉', '子': '酉', '辰': '酉', '寅': '卯', '午': '卯', '戌': '卯', '亥': '子', '卯': '子', '未': '子', '巳': '午', '酉': '午', '丑': '午' });
+  addByBranchMap('驿马', { '申': '寅', '子': '寅', '辰': '寅', '寅': '申', '午': '申', '戌': '申', '亥': '巳', '卯': '巳', '未': '巳', '巳': '亥', '酉': '亥', '丑': '亥' });
+  addByBranchMap('华盖', { '寅': '戌', '午': '戌', '戌': '戌', '申': '辰', '子': '辰', '辰': '辰', '巳': '丑', '酉': '丑', '丑': '丑', '亥': '未', '卯': '未', '未': '未' });
+  addByBranchMap('将星', { '申': '子', '子': '子', '辰': '子', '寅': '午', '午': '午', '戌': '午', '亥': '卯', '卯': '卯', '未': '卯', '巳': '酉', '酉': '酉', '丑': '酉' });
+  addByBranchMap('劫煞', { '申': '巳', '子': '巳', '辰': '巳', '寅': '亥', '午': '亥', '戌': '亥', '亥': '申', '卯': '申', '未': '申', '巳': '寅', '酉': '寅', '丑': '寅' });
+  addByBranchMap('亡神', { '申': '亥', '子': '亥', '辰': '亥', '寅': '巳', '午': '巳', '戌': '巳', '亥': '寅', '卯': '寅', '未': '寅', '巳': '申', '酉': '申', '丑': '申' });
+  addByBranchMap('灾煞', { '申': '午', '子': '午', '辰': '午', '寅': '子', '午': '子', '戌': '子', '亥': '酉', '卯': '酉', '未': '酉', '巳': '卯', '酉': '卯', '丑': '卯' });
+  addByBranchMap('孤辰', { '亥': '寅', '子': '寅', '丑': '寅', '寅': '巳', '卯': '巳', '辰': '巳', '巳': '申', '午': '申', '未': '申', '申': '亥', '酉': '亥', '戌': '亥' }, [yearZhi].filter(Boolean));
+  addByBranchMap('寡宿', { '亥': '戌', '子': '戌', '丑': '戌', '寅': '丑', '卯': '丑', '辰': '丑', '巳': '辰', '午': '辰', '未': '辰', '申': '未', '酉': '未', '戌': '未' }, [yearZhi].filter(Boolean));
+  addByBranchMap('红鸾', { '子': '卯', '丑': '寅', '寅': '丑', '卯': '子', '辰': '亥', '巳': '戌', '午': '酉', '未': '申', '申': '未', '酉': '午', '戌': '巳', '亥': '辰' }, [yearZhi].filter(Boolean));
+  addByBranchMap('天喜', { '子': '酉', '丑': '申', '寅': '未', '卯': '午', '辰': '巳', '巳': '辰', '午': '卯', '未': '寅', '申': '丑', '酉': '子', '戌': '亥', '亥': '戌' }, [yearZhi].filter(Boolean));
+
+  if (['戌', '亥'].includes(targetZhi)) shensha.add('天罗');
+  if (['辰', '巳'].includes(targetZhi)) shensha.add('地网');
+  if (['庚辰', '庚戌', '壬辰', '戊戌'].includes(`${targetGan}${targetZhi}`)) shensha.add('魁罡');
+  if (pillarKey === 'day' && ['甲辰', '乙亥', '丙辰', '丁酉', '戊午', '庚戌', '庚寅', '辛亥', '壬寅', '癸未'].includes(`${targetGan}${targetZhi}`)) {
+    shensha.add('十灵');
+  }
+  if (pillarKey === 'day' && ['丙子', '丁丑', '戊寅', '辛卯', '壬辰', '癸巳', '丙午', '丁未', '戊申', '辛酉', '壬戌', '癸亥'].includes(`${targetGan}${targetZhi}`)) {
+    shensha.add('阴差阳错');
+  }
+  if (pillarKey === 'day' && monthZhi) {
+    const fourFeiMap = {
+      spring: ['庚申', '辛酉'],
+      summer: ['壬子', '癸亥'],
+      autumn: ['甲寅', '乙卯'],
+      winter: ['丙午', '丁巳'],
+    };
+    const tianZhuanMap = {
+      spring: ['乙卯'],
+      summer: ['丙午'],
+      autumn: ['辛酉'],
+      winter: ['壬子'],
+    };
+    const dayPillar = `${targetGan}${targetZhi}`;
+    if (['寅', '卯', '辰'].includes(monthZhi) && fourFeiMap.spring.includes(dayPillar)) shensha.add('四废日');
+    if (['巳', '午', '未'].includes(monthZhi) && fourFeiMap.summer.includes(dayPillar)) shensha.add('四废日');
+    if (['申', '酉', '戌'].includes(monthZhi) && fourFeiMap.autumn.includes(dayPillar)) shensha.add('四废日');
+    if (['亥', '子', '丑'].includes(monthZhi) && fourFeiMap.winter.includes(dayPillar)) shensha.add('四废日');
+    if (['寅', '卯', '辰'].includes(monthZhi) && tianZhuanMap.spring.includes(dayPillar)) shensha.add('天转');
+    if (['巳', '午', '未'].includes(monthZhi) && tianZhuanMap.summer.includes(dayPillar)) shensha.add('天转');
+    if (['申', '酉', '戌'].includes(monthZhi) && tianZhuanMap.autumn.includes(dayPillar)) shensha.add('天转');
+    if (['亥', '子', '丑'].includes(monthZhi) && tianZhuanMap.winter.includes(dayPillar)) shensha.add('天转');
+  }
+
+  const yearNayinElement = getNayinElement(yearNayin);
+  const tongziBySeason = {
+    springAutumn: ['寅', '子'],
+    winterSummer: ['卯', '未', '辰'],
+  };
+  const tongziByNayin = {
+    金木: ['午', '卯'],
+    水火: ['酉', '戌'],
+    土: ['辰', '巳'],
+  };
+  const tongziTargets = [dayZhi, hourZhi].filter(Boolean);
+  if (['寅', '卯', '辰', '申', '酉', '戌'].includes(monthZhi) && tongziTargets.some(zhi => tongziBySeason.springAutumn.includes(zhi))) {
+    shensha.add('童子煞');
+  }
+  if (['巳', '午', '未', '亥', '子', '丑'].includes(monthZhi) && tongziTargets.some(zhi => tongziBySeason.winterSummer.includes(zhi))) {
+    shensha.add('童子煞');
+  }
+  if (['金', '木'].includes(yearNayinElement) && tongziTargets.some(zhi => tongziByNayin['金木'].includes(zhi))) {
+    shensha.add('童子煞');
+  }
+  if (['水', '火'].includes(yearNayinElement) && tongziTargets.some(zhi => tongziByNayin['水火'].includes(zhi))) {
+    shensha.add('童子煞');
+  }
+  if (yearNayinElement === '土' && tongziTargets.some(zhi => tongziByNayin['土'].includes(zhi))) {
+    shensha.add('童子煞');
+  }
+
+  if (monthZhi) {
+    const tianDeMap = { '寅': '丁', '卯': '申', '辰': '壬', '巳': '辛', '午': '亥', '未': '甲', '申': '癸', '酉': '寅', '戌': '丙', '亥': '乙', '子': '巳', '丑': '庚' };
+    const yueDeMap = { '寅': '丙', '卯': '甲', '辰': '壬', '巳': '庚', '午': '丙', '未': '甲', '申': '壬', '酉': '庚', '戌': '丙', '亥': '甲', '子': '壬', '丑': '庚' };
+    const tianDeHeMap = { '寅': '壬', '卯': '巳', '辰': '丁', '巳': '丙', '午': '寅', '未': '己', '申': '戊', '酉': '亥', '戌': '辛', '亥': '庚', '子': '申', '丑': '乙' };
+    const xueRenMap = { '寅': '丑', '卯': '未', '辰': '寅', '巳': '申', '午': '卯', '未': '酉', '申': '辰', '酉': '戌', '戌': '巳', '亥': '亥', '子': '午', '丑': '子' };
+    const tianYiXingMap = { '寅': '丑', '卯': '寅', '辰': '卯', '巳': '辰', '午': '巳', '未': '午', '申': '未', '酉': '申', '戌': '酉', '亥': '戌', '子': '亥', '丑': '子' };
+    if (tianDeMap[monthZhi] === targetGan || tianDeMap[monthZhi] === targetZhi) shensha.add('天德贵人');
+    if (yueDeMap[monthZhi] === targetGan || yueDeMap[monthZhi] === targetZhi) shensha.add('月德贵人');
+    if (tianDeHeMap[monthZhi] === targetGan || tianDeHeMap[monthZhi] === targetZhi) shensha.add('天德合');
+    if ({ '寅': '辛', '午': '辛', '戌': '辛', '申': '丁', '子': '丁', '辰': '丁', '巳': '乙', '酉': '乙', '丑': '乙', '亥': '己', '卯': '己', '未': '己' }[monthZhi] === targetGan) shensha.add('月德合');
+    if (xueRenMap[monthZhi] === targetZhi) shensha.add('血刃');
+    if (tianYiXingMap[monthZhi] === targetZhi) shensha.add('天医星');
+
+    const dexiuMap = {
+      '寅': ['丙', '丁', '戊', '癸'],
+      '午': ['丙', '丁', '戊', '癸'],
+      '戌': ['丙', '丁', '戊', '癸'],
+      '申': ['壬', '癸', '戊', '己', '丙', '辛', '甲'],
+      '子': ['壬', '癸', '戊', '己', '丙', '辛', '甲'],
+      '辰': ['壬', '癸', '戊', '己', '丙', '辛', '甲'],
+      '巳': ['庚', '辛', '乙'],
+      '酉': ['庚', '辛', '乙'],
+      '丑': ['庚', '辛', '乙'],
+      '亥': ['甲', '乙', '丁', '壬'],
+      '卯': ['甲', '乙', '丁', '壬'],
+      '未': ['甲', '乙', '丁', '壬'],
+    };
+    if ((dexiuMap[monthZhi] || []).includes(targetGan)) shensha.add('德秀贵人');
+  }
+
+  return Array.from(shensha);
 }
 
 function calculateTrueSolarTime(year, month, day, hour, minute, longitude) {
@@ -381,34 +763,39 @@ exports.calculate = async (req, res) => {
     const tst = calculateTrueSolarTime(solarYear, solarMonth, solarDay, parseInt(hour), parseInt(minute), parseFloat(longitude));
     const adjHour = tst.trueHour;
 
-    const yearGZ = getYearGanZhi(solarYear);
-    const monthGZ = getMonthGanZhi(yearGZ.ganIndex, solarMonth);
+    const yearGZ = getYearGanZhiBySolarDate(solarYear, solarMonth, solarDay);
+    const monthGZ = getMonthGanZhi(yearGZ.ganIndex, solarMonth, solarDay);
     const dayGZ = getDayGanZhi(solarYear, solarMonth, solarDay);
     const hourGZ = getHourGanZhi(dayGZ.ganIndex, adjHour);
 
+    const shenshaRefs = {
+      yearGan: yearGZ.gan,
+      yearZhi: yearGZ.zhi,
+      monthZhi: monthGZ.zhi,
+      dayGan: dayGZ.gan,
+      dayZhi: dayGZ.zhi,
+      hourZhi: hourGZ.zhi,
+      yearNayin: getNayin(yearGZ.gan, yearGZ.zhi),
+    };
     const bazi = {
-      year: { gan: yearGZ.gan, zhi: yearGZ.zhi, ganIndex: yearGZ.ganIndex, zhiIndex: yearGZ.zhiIndex, nayin: getNayin(yearGZ.gan, yearGZ.zhi), kong: getKongWang(yearGZ.ganIndex, yearGZ.zhiIndex), shensha: getShenSha(yearGZ.gan, yearGZ.zhi, yearGZ.ganIndex, yearGZ.zhiIndex, yearGZ.zhi) },
-      month: { gan: monthGZ.gan, zhi: monthGZ.zhi, ganIndex: monthGZ.ganIndex, zhiIndex: monthGZ.zhiIndex, nayin: getNayin(monthGZ.gan, monthGZ.zhi), kong: getKongWang(monthGZ.ganIndex, monthGZ.zhiIndex), shensha: getShenSha(monthGZ.gan, monthGZ.zhi, monthGZ.ganIndex, monthGZ.zhiIndex, yearGZ.zhi) },
-      day: { gan: dayGZ.gan, zhi: dayGZ.zhi, ganIndex: dayGZ.ganIndex, zhiIndex: dayGZ.zhiIndex, nayin: getNayin(dayGZ.gan, dayGZ.zhi), kong: getKongWang(dayGZ.ganIndex, dayGZ.zhiIndex), shensha: getShenSha(dayGZ.gan, dayGZ.zhi, dayGZ.ganIndex, dayGZ.zhiIndex, yearGZ.zhi) },
-      hour: { gan: hourGZ.gan, zhi: hourGZ.zhi, ganIndex: hourGZ.ganIndex, zhiIndex: hourGZ.zhiIndex, nayin: getNayin(hourGZ.gan, hourGZ.zhi), kong: getKongWang(hourGZ.ganIndex, hourGZ.zhiIndex), shensha: getShenSha(hourGZ.gan, hourGZ.zhi, hourGZ.ganIndex, hourGZ.zhiIndex, yearGZ.zhi) },
+      year: { gan: yearGZ.gan, zhi: yearGZ.zhi, ganIndex: yearGZ.ganIndex, zhiIndex: yearGZ.zhiIndex, nayin: getNayin(yearGZ.gan, yearGZ.zhi), kong: getKongWang(yearGZ.ganIndex, yearGZ.zhiIndex), shensha: getShenSha(yearGZ.gan, yearGZ.zhi, { ...shenshaRefs, pillarKey: 'year' }) },
+      month: { gan: monthGZ.gan, zhi: monthGZ.zhi, ganIndex: monthGZ.ganIndex, zhiIndex: monthGZ.zhiIndex, nayin: getNayin(monthGZ.gan, monthGZ.zhi), kong: getKongWang(monthGZ.ganIndex, monthGZ.zhiIndex), shensha: getShenSha(monthGZ.gan, monthGZ.zhi, { ...shenshaRefs, pillarKey: 'month' }) },
+      day: { gan: dayGZ.gan, zhi: dayGZ.zhi, ganIndex: dayGZ.ganIndex, zhiIndex: dayGZ.zhiIndex, nayin: getNayin(dayGZ.gan, dayGZ.zhi), kong: getKongWang(dayGZ.ganIndex, dayGZ.zhiIndex), shensha: getShenSha(dayGZ.gan, dayGZ.zhi, { ...shenshaRefs, pillarKey: 'day' }) },
+      hour: { gan: hourGZ.gan, zhi: hourGZ.zhi, ganIndex: hourGZ.ganIndex, zhiIndex: hourGZ.zhiIndex, nayin: getNayin(hourGZ.gan, hourGZ.zhi), kong: getKongWang(hourGZ.ganIndex, hourGZ.zhiIndex), shensha: getShenSha(hourGZ.gan, hourGZ.zhi, { ...shenshaRefs, pillarKey: 'hour' }) },
     };
 
-    const shiShen = {};
-    ['year', 'month', 'day', 'hour'].forEach(pos => {
-      shiShen[pos] = {
-        gan: getShiShen(dayGZ.gan, bazi[pos].gan),
-        zhi: getShiShen(dayGZ.gan, bazi[pos].zhi),
-        cangGan: (ZHI_CANGGAN[bazi[pos].zhi] || []).map(cg => ({ gan: cg, shiShen: getShiShen(dayGZ.gan, cg) })),
-      };
-    });
+    const shiShen = buildShiShenFromBazi(bazi);
 
     const wuxing = analyzeWuXing(bazi);
 
-    const dayun = calcDaYun(yearGZ.ganIndex, monthGZ.ganIndex, monthGZ.zhiIndex, gender, solarYear);
+    const dayun = calcDaYun(yearGZ.ganIndex, monthGZ.ganIndex, monthGZ.zhiIndex, gender, solarYear, solarMonth, solarDay,	shenshaRefs);
 
     const currentYear = new Date().getFullYear();
     const currentAge = currentYear - solarYear;
-    const liuNian = calcLiuNian(dayGZ.gan, currentYear - 2, 5);
+    const liuNianStartYear = Number(dayun[0]?.startYear || currentYear - 2);
+    const liuNianEndYear = Number(dayun[dayun.length - 1]?.endYear || (currentYear + 7));
+    const liuNian = calcLiuNian(dayGZ.gan, liuNianStartYear, Math.max(liuNianEndYear - liuNianStartYear + 1, 10), shenshaRefs);
+    const xiaoyun = calcXiaoYun(hourGZ.ganIndex, hourGZ.zhiIndex, gender, yearGZ.ganIndex, solarYear, currentYear);
 
     const interpretation = genInterpretation(bazi, wuxing, gender);
 
@@ -417,7 +804,7 @@ exports.calculate = async (req, res) => {
       solar: { year: solarYear, month: solarMonth, day: solarDay, hour: parseInt(hour), minute: parseInt(minute) },
       lunar: { year: lunarYear, month: lunarMonth, day: lunarDay, isLeap },
       trueSolarTime: { hour: adjHour, minute: tst.trueMinute, diff: tst.timeDiff },
-      bazi, shiShen, wuxing, dayun, liuNian, interpretation,
+      bazi, shiShen, wuxing, dayun, liuNian, xiaoyun, interpretation,
       region, longitude, latitude,
     };
 
@@ -458,32 +845,60 @@ exports.structure = async (req, res) => {
       return res.json({ code: 400, msg: '缺少排盘原始数据' });
     }
 
+    const compactSourceData = buildStructuredSourceData(sourceData);
+    const fallbackStructured = buildFallbackStructuredResult(sourceData);
     const prompt = [
       '请基于下面这份已经完成计算的八字排盘原始数据，完成“排盘结果 + 规则分析结果”的结构化整理。',
       '只返回 JSON，不要输出 Markdown，不要输出代码块，不要补充额外说明。',
-      JSON.stringify(sourceData),
+      'JSON 必须包含 canggan 字段，并按 year/month/day/hour 返回地支藏干数组，每一项包含 gan 和 shishen。',
+      'JSON 必须包含 shensha 字段，并按 year/month/day/hour 返回每柱对应的神煞名称数组。',
+      JSON.stringify(compactSourceData),
     ].join('\n');
 
-    const result = await callInternalContextChat({
-      contextType: 'bazi_structuring',
-      messages: [{ role: 'user', content: prompt }],
-    });
-
-    let parsed;
     try {
-      parsed = parseAiJson(result.text);
-    } catch (error) {
-      return res.json({ code: 500, msg: `结构化结果解析失败: ${error.message}` });
-    }
+      const result = await callInternalContextChat({
+        contextType: 'bazi_structuring',
+        messages: [{ role: 'user', content: prompt }],
+        timeoutMs: 20000,
+      });
 
-    res.json({
-      code: 200,
-      data: {
-        structured: parsed,
-        rawText: result.text,
-        model: result.model,
-      },
-    });
+      let parsed;
+      try {
+        parsed = parseAiJson(result.text);
+      } catch (error) {
+        return res.json({
+          code: 200,
+          data: {
+            structured: fallbackStructured,
+            rawText: result.text,
+            model: result.model,
+            fallback: true,
+            fallbackReason: `结构化结果解析失败: ${error.message}`,
+          },
+        });
+      }
+
+      res.json({
+        code: 200,
+        data: {
+          structured: parsed,
+          rawText: result.text,
+          model: result.model,
+          fallback: false,
+        },
+      });
+    } catch (error) {
+      res.json({
+        code: 200,
+        data: {
+          structured: fallbackStructured,
+          rawText: '',
+          model: '',
+          fallback: true,
+          fallbackReason: error.message,
+        },
+      });
+    }
   } catch (e) {
     res.json({ code: e.statusCode || 500, msg: e.message });
   }
@@ -492,7 +907,7 @@ exports.structure = async (req, res) => {
 exports.getHistory = async (req, res) => {
   try {
     const { page = 1, pageSize = 20 } = req.query;
-    const where = {};
+    const where = { deleted_at: null };
     if (req.user) where.user_id = req.user.id;
     const { count, rows } = await db.BaziHistory.findAndCountAll({ where, order: [['created_at', 'DESC']], offset: (parseInt(page) - 1) * parseInt(pageSize), limit: parseInt(pageSize) });
     const list = rows.map(r => {
@@ -522,8 +937,40 @@ exports.getHistory = async (req, res) => {
 exports.getHistoryDetail = async (req, res) => {
   try {
     const { id } = req.params;
-    const history = await db.BaziHistory.findOne({ where: { id, user_id: req.user.id } });
+    const history = await db.BaziHistory.findOne({ where: { id, user_id: req.user.id, deleted_at: null } });
     if (!history) return res.json({ code: 404, msg: '记录不存在' });
+    const historyBazi = {
+      year: { gan: history.year_gan, zhi: history.year_zhi },
+      month: { gan: history.month_gan, zhi: history.month_zhi },
+      day: { gan: history.day_gan, zhi: history.day_zhi },
+      hour: { gan: history.hour_gan, zhi: history.hour_zhi },
+    };
+    const yearGZ = getYearGanZhiBySolarDate(history.solar_year, history.solar_month, history.solar_day);
+    const monthGZ = getMonthGanZhi(yearGZ.ganIndex, history.solar_month, history.solar_day);
+    const dayGZ = getDayGanZhi(history.solar_year, history.solar_month, history.solar_day);
+    const hourGZ = getHourGanZhi(dayGZ.ganIndex, history.solar_hour);
+    const shiShen = buildShiShenFromBazi({
+      year: { gan: history.year_gan, zhi: history.year_zhi },
+      month: { gan: history.month_gan, zhi: history.month_zhi },
+      day: { gan: history.day_gan, zhi: history.day_zhi },
+      hour: { gan: history.hour_gan, zhi: history.hour_zhi },
+    });
+    const wuxing = analyzeWuXing(historyBazi);
+    const currentYear = new Date().getFullYear();
+    const shenshaRefs = {
+      yearGan: history.year_gan,
+      yearZhi: history.year_zhi,
+      monthZhi: history.month_zhi,
+      dayGan: history.day_gan,
+      dayZhi: history.day_zhi,
+      hourZhi: history.hour_zhi,
+      yearNayin: getNayin(history.year_gan, history.year_zhi),
+    };
+    const dayun = calcDaYun(yearGZ.ganIndex, monthGZ.ganIndex, monthGZ.zhiIndex, history.gender, history.solar_year, history.solar_month, history.solar_day, shenshaRefs);
+    const liuNianStartYear = Number(dayun[0]?.startYear || currentYear - 2);
+    const liuNianEndYear = Number(dayun[dayun.length - 1]?.endYear || (currentYear + 7));
+    const liuNian = calcLiuNian(dayGZ.gan, liuNianStartYear, Math.max(liuNianEndYear - liuNianStartYear + 1, 10), shenshaRefs);
+    const xiaoyun = calcXiaoYun(hourGZ.ganIndex, hourGZ.zhiIndex, history.gender, yearGZ.ganIndex, history.solar_year, currentYear);
     res.json({
       code: 200,
       data: {
@@ -532,11 +979,16 @@ exports.getHistoryDetail = async (req, res) => {
         lunar: { year: history.lunar_year, month: history.lunar_month, day: history.lunar_day, isLeap: history.is_leap_month },
         trueSolarTime: history.true_solar_time, region: history.region, longitude: history.longitude, latitude: history.latitude,
         bazi: {
-          year: { gan: history.year_gan, zhi: history.year_zhi, kong: history.year_kong, shensha: JSON.parse(history.year_shensha || '[]') },
-          month: { gan: history.month_gan, zhi: history.month_zhi, kong: history.month_kong, shensha: JSON.parse(history.month_shensha || '[]') },
-          day: { gan: history.day_gan, zhi: history.day_zhi, kong: history.day_kong, shensha: JSON.parse(history.day_shensha || '[]') },
-          hour: { gan: history.hour_gan, zhi: history.hour_zhi, kong: history.hour_kong, shensha: JSON.parse(history.hour_shensha || '[]') },
+          year: { gan: history.year_gan, zhi: history.year_zhi, kong: history.year_kong, shensha: getShenSha(history.year_gan, history.year_zhi, { ...shenshaRefs, pillarKey: 'year' }) },
+          month: { gan: history.month_gan, zhi: history.month_zhi, kong: history.month_kong, shensha: getShenSha(history.month_gan, history.month_zhi, { ...shenshaRefs, pillarKey: 'month' }) },
+          day: { gan: history.day_gan, zhi: history.day_zhi, kong: history.day_kong, shensha: getShenSha(history.day_gan, history.day_zhi, { ...shenshaRefs, pillarKey: 'day' }) },
+          hour: { gan: history.hour_gan, zhi: history.hour_zhi, kong: history.hour_kong, shensha: getShenSha(history.hour_gan, history.hour_zhi, { ...shenshaRefs, pillarKey: 'hour' }) },
         },
+        shiShen,
+        wuxing,
+        dayun,
+        liuNian,
+        xiaoyun,
         aiSession: parseAiSession(history.ai_session),
         createdAt: history.created_at,
       },
@@ -547,7 +999,7 @@ exports.getHistoryDetail = async (req, res) => {
 exports.saveSession = async (req, res) => {
   try {
     const { id } = req.params;
-    const history = await db.BaziHistory.findOne({ where: { id, user_id: req.user.id } });
+    const history = await db.BaziHistory.findOne({ where: { id, user_id: req.user.id, deleted_at: null } });
     if (!history) return res.json({ code: 404, msg: '记录不存在' });
     const session = normalizeAiSession(req.body?.session);
     if (!session) return res.json({ code: 400, msg: '会话数据无效' });
@@ -561,9 +1013,9 @@ exports.saveSession = async (req, res) => {
 exports.deleteHistory = async (req, res) => {
   try {
     const { id } = req.params;
-    const where = { id, user_id: req.user.id };
-    const result = await db.BaziHistory.destroy({ where });
-    if (!result) return res.json({ code: 404, msg: '记录不存在' });
+    const history = await db.BaziHistory.findOne({ where: { id, user_id: req.user.id, deleted_at: null } });
+    if (!history) return res.json({ code: 404, msg: '记录不存在' });
+    await history.update({ deleted_at: new Date() });
     await log('xuanxue', `删除八字记录ID:${id}`, { req });
     res.json({ code: 200, msg: '删除成功' });
   } catch (e) { res.json({ code: 500, msg: e.message }); }

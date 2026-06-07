@@ -162,7 +162,7 @@ function extractResponseText(data, isAnthropic) {
   return data?.choices?.[0]?.message?.content || '';
 }
 
-async function callInternalContextChat({ contextType, messages, model: requestedModel = '' }) {
+async function callInternalContextChat({ contextType, messages, model: requestedModel = '', timeoutMs = 90000 }) {
   const contextConfig = await resolveInternalContextConfig(contextType);
   const resolvedContextType = resolveContextKey(contextType);
   const prepared = contextConfig?.apiKeyId
@@ -210,7 +210,7 @@ async function callInternalContextChat({ contextType, messages, model: requested
           content: [{ type: 'text', text: message.content }],
         })),
       }),
-      signal: AbortSignal.timeout(90000),
+      signal: AbortSignal.timeout(timeoutMs),
     });
   } else {
     const body = {
@@ -228,7 +228,7 @@ async function callInternalContextChat({ contextType, messages, model: requested
         Authorization: `Bearer ${decKey}`,
       },
       body: JSON.stringify(body),
-      signal: AbortSignal.timeout(90000),
+      signal: AbortSignal.timeout(timeoutMs),
     });
   }
 

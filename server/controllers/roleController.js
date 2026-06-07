@@ -1,5 +1,6 @@
 const db = require('../models');
 const { log } = require('../services/logService');
+const { normalizePermissions } = require('../middleware/permission');
 
 exports.list = async (req, res) => {
   try {
@@ -8,6 +9,7 @@ exports.list = async (req, res) => {
     });
     const list = await Promise.all(roles.map(async (r) => {
       const obj = r.toJSON();
+      obj.permissions = normalizePermissions(obj.permissions || []);
       obj.user_count = await db.User.count({ where: { role_id: r.id } });
       return obj;
     }));
@@ -21,7 +23,9 @@ exports.detail = async (req, res) => {
   try {
     const role = await db.Role.findByPk(req.params.id);
     if (!role) return res.json({ code: 404, msg: '角色不存在' });
-    res.json({ code: 200, data: role });
+    const data = role.toJSON();
+    data.permissions = normalizePermissions(data.permissions || []);
+    res.json({ code: 200, data });
   } catch (e) {
     res.json({ code: 500, msg: e.message });
   }
@@ -33,7 +37,7 @@ exports.create = async (req, res) => {
     if (!name || !display_name) return res.json({ code: 400, msg: '参数不完整' });
     const exists = await db.Role.findOne({ where: { name } });
     if (exists) return res.json({ code: 400, msg: '角色标识已存在' });
-    const role = await db.Role.create({ name, display_name, description, permissions: permissions || [], status: status ?? 1, sort_order: sort_order || 0 });
+    const role = await db.Role.create({ name, display_name, description, permissions: normalizePermissions(permissions || []), status: status ?? 1, sort_order: sort_order || 0 });
     await log('admin', `创建角色: ${display_name}`, { req });
     res.json({ code: 200, msg: '创建成功', data: role });
   } catch (e) {
@@ -50,7 +54,7 @@ exports.update = async (req, res) => {
       const exists = await db.Role.findOne({ where: { name } });
       if (exists) return res.json({ code: 400, msg: '角色标识已存在' });
     }
-    await role.update({ name, display_name, description, permissions, status, sort_order });
+    await role.update({ name, display_name, description, permissions: normalizePermissions(permissions || []), status, sort_order });
     await log('admin', `更新角色: ${display_name || role.display_name}`, { req });
     res.json({ code: 200, msg: '更新成功', data: role });
   } catch (e) {

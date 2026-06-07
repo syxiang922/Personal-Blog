@@ -20,7 +20,261 @@
     <div class="content-grid">
       <section class="panel result-panel">
         <div v-if="analysisSession" class="result-stack">
-          <div class="chart-card">
+          <div class="chart-card chart-card--enhanced">
+            <div class="chart-toolbar">
+              <div class="chart-header-main">
+                <span class="chart-badge">命盘</span>
+                <div class="chart-overview">
+                  <strong>{{ analysisSession.name || '未命名命盘' }}</strong>
+                  <span>{{ formatBaziGender(analysisSession.gender) }} · {{ analysisSession.birthText || '-' }}</span>
+                </div>
+              </div>
+              <div class="chart-toolbar-actions">
+                <span class="chart-time">{{ analysisSession.createdAt ? formatDate(analysisSession.createdAt) : '' }}</span>
+                <el-button text class="chart-toggle" @click="chartExpanded = !chartExpanded">
+                  {{ chartExpanded ? '收起命盘' : '展开命盘' }}
+                </el-button>
+              </div>
+            </div>
+
+            <div class="chart-mode-switch">
+              <button :class="['chart-mode-pill', { 'chart-mode-pill--active': chartMode === 'original' }]" @click="chartMode = 'original'">原局命盘</button>
+              <button :class="['chart-mode-pill', { 'chart-mode-pill--active': chartMode === 'fortune' }]" @click="chartMode = 'fortune'">流年命盘</button>
+            </div>
+
+            <div :class="['chart-layout', { 'chart-layout--fortune': chartMode === 'fortune' }]">
+              <div :class="['chart-left', { 'chart-left--fortune': chartMode === 'fortune' }]">
+                <div v-if="chartMode === 'original' && !chartExpanded" class="compact-chart-table">
+                  <div class="compact-chart-head">
+                    <span v-for="item in pillarItems" :key="item.key">{{ item.label }}</span>
+                  </div>
+                  <div class="compact-chart-row">
+                    <span v-for="item in pillarItems" :key="`${item.key}-stem`" :style="{ color: wxColor(getPillarStem(item.key)) }">
+                      {{ getPillarStem(item.key) }}
+                    </span>
+                  </div>
+                  <div class="compact-chart-row">
+                    <span v-for="item in pillarItems" :key="`${item.key}-branch`" :style="{ color: wxColor(getPillarBranch(item.key)) }">
+                      {{ getPillarBranch(item.key) }}
+                    </span>
+                  </div>
+                </div>
+
+                <div v-else-if="chartMode === 'original'" class="chart-table">
+                  <div class="chart-table-head">
+                    <span class="chart-table-cell chart-table-cell--label">{{ chartHeaderLabel }}</span>
+                    <span v-for="item in pillarItems" :key="item.key" class="chart-table-cell chart-table-cell--head">{{ item.label }}</span>
+                  </div>
+                  <div v-for="row in cleanChartRows" :key="row.label" class="chart-table-row">
+                    <span class="chart-table-cell chart-table-cell--label">{{ row.label }}</span>
+                    <span v-for="(value, index) in row.values" :key="`${row.label}-${index}`" class="chart-table-cell">
+                      <span class="chart-cell-rich" v-html="formatChartCell(row, value)"></span>
+                    </span>
+                  </div>
+                </div>
+
+                <div v-else class="fortune-board">
+                  <div class="fortune-composite">
+                    <div class="fortune-chart-panel">
+                      <div class="fortune-chart-table">
+                        <div class="fortune-chart-head">
+                          <span class="fortune-chart-label">日期</span>
+                          <span v-for="column in fortuneColumns" :key="column.key">{{ column.label }}</span>
+                        </div>
+                        <div v-for="row in fortuneChartRows" :key="row.label" class="fortune-chart-row">
+                          <span class="fortune-chart-label">{{ row.label }}</span>
+                          <span v-for="(value, index) in row.values" :key="`${row.label}-${index}`" class="fortune-chart-cell">
+                            <span class="chart-cell-rich" v-html="formatFortuneCell(row, value)"></span>
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div class="fortune-track-panel">
+                      <div class="fortune-track-section">
+                        <div class="fortune-track-title">大运</div>
+                        <div class="fortune-track-strip">
+                          <button
+                            v-for="(item, index) in visibleDaYun"
+                            :key="`dayun-${index}`"
+                            type="button"
+                            :class="['fortune-track-card', { 'fortune-track-card--active': selectedDaYun && item.ganZhi === selectedDaYun.ganZhi && Number(item.startYear) === Number(selectedDaYun.startYear) }]"
+                            @click="selectDaYun(item)"
+                          >
+                            <span class="fortune-track-meta">{{ item.startYear }}年</span>
+                            <strong :style="{ color: wxColor(item.gan) }">{{ item.gan }}</strong>
+                            <strong :style="{ color: wxColor(item.zhi) }">{{ item.zhi }}</strong>
+                            <span>{{ item.startAge }}岁</span>
+                          </button>
+                        </div>
+                      </div>
+
+                      <div class="fortune-track-section">
+                        <div class="fortune-track-title">流年</div>
+                        <div class="fortune-track-strip">
+                          <button
+                            v-for="(item, index) in visibleLiuNian"
+                            :key="`liunian-${index}`"
+                            type="button"
+                            :class="['fortune-track-card', { 'fortune-track-card--active': Number(item.year) === Number(selectedLiuNian?.year) }]"
+                            @click="selectLiuNian(item)"
+                          >
+                            <span class="fortune-track-meta">{{ item.year }}</span>
+                            <strong :style="{ color: wxColor(item.gan) }">{{ item.gan }}</strong>
+                            <strong :style="{ color: wxColor(item.zhi) }">{{ item.zhi }}</strong>
+                            <span class="fortune-track-sub" v-if="getXiaoYunForYear(item.year)">小运 {{ getXiaoYunForYear(item.year).ganZhi }}</span>
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div v-if="false" class="fortune-summary-grid">
+                    <div class="fortune-summary-card">
+                      <span class="fortune-summary-label">当前大运</span>
+                      <strong>{{ currentDaYun?.ganZhi || '-' }}</strong>
+                      <small v-if="currentDaYun">{{ currentDaYun.startAge }}-{{ currentDaYun.endAge }}岁 · {{ currentDaYun.startYear }}-{{ currentDaYun.endYear }}</small>
+                    </div>
+                    <div class="fortune-summary-card">
+                      <span class="fortune-summary-label">当前流年</span>
+                      <strong>{{ currentLiuNian?.ganZhi || '-' }}</strong>
+                      <small>{{ currentLiuNian?.year || currentYear }}</small>
+                    </div>
+                    <div class="fortune-summary-card">
+                      <span class="fortune-summary-label">当前小运</span>
+                      <strong>{{ analysisSession.xiaoyun?.ganZhi || '-' }}</strong>
+                      <small v-if="analysisSession.xiaoyun">虚岁{{ analysisSession.xiaoyun.age }} · {{ analysisSession.xiaoyun.direction }}</small>
+                    </div>
+                  </div>
+
+                  <div v-if="false" class="fortune-section">
+                    <div class="fortune-section-title">大运排盘</div>
+                    <div class="fortune-table">
+                      <div class="fortune-table-head">
+                        <span>干支</span>
+                        <span>年龄</span>
+                        <span>年份</span>
+                      </div>
+                      <div v-for="(item, index) in visibleDaYun" :key="`${item.ganZhi}-${index}`" class="fortune-table-row">
+                        <span class="fortune-ganzhi">{{ item.ganZhi }}</span>
+                        <span>{{ item.startAge }}-{{ item.endAge }}岁</span>
+                        <span>{{ item.startYear }}-{{ item.endYear }}</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div v-if="false" class="fortune-section">
+                    <div class="fortune-section-title">近年流年</div>
+                    <div class="fortune-table fortune-table--compact">
+                      <div class="fortune-table-head">
+                        <span>年份</span>
+                        <span>流年</span>
+                      </div>
+                      <div v-for="(item, index) in visibleLiuNian" :key="`${item.year}-${index}`" class="fortune-table-row">
+                        <span>{{ item.year }}</span>
+                        <span class="fortune-ganzhi">{{ item.ganZhi }}</span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div v-if="chartMode === 'original'" class="chart-right">
+                <div class="meta-col">
+                  <div class="meta-chip">
+                    <span class="meta-chip-label">格局</span>
+                    <span class="meta-chip-value">{{ analysisSession.pattern || '-' }}</span>
+                  </div>
+                  <div class="meta-chip">
+                    <span class="meta-chip-label">日主</span>
+                    <span class="meta-chip-value" :style="{ color: wxColor(analysisSession.dayMaster) }">{{ analysisSession.dayMaster || '-' }}</span>
+                  </div>
+                  <div class="meta-chip">
+                    <span class="meta-chip-label">用神</span>
+                    <span class="meta-chip-value" :style="{ color: godColor(analysisSession.usefulGod) }">{{ analysisSession.usefulGod || '-' }}</span>
+                  </div>
+                  <div class="meta-chip">
+                    <span class="meta-chip-label">忌神</span>
+                    <span class="meta-chip-value" :style="{ color: godColor(analysisSession.avoidGod) }">{{ analysisSession.avoidGod || '-' }}</span>
+                  </div>
+                </div>
+
+                <div v-if="false" class="fortune-side">
+                  <div class="fortune-side-card">
+                    <span class="fortune-side-label">鍛藉眬鏍稿績</span>
+                    <div class="fortune-side-grid">
+                      <div class="fortune-side-item">
+                        <span>鏃ヤ富</span>
+                        <strong :style="{ color: wxColor(analysisSession.dayMaster) }">{{ analysisSession.dayMaster || '-' }}</strong>
+                      </div>
+                      <div class="fortune-side-item">
+                        <span>鐢ㄧ</span>
+                        <strong :style="{ color: godColor(analysisSession.usefulGod) }">{{ analysisSession.usefulGod || '-' }}</strong>
+                      </div>
+                      <div class="fortune-side-item">
+                        <span>蹇岀</span>
+                        <strong :style="{ color: godColor(analysisSession.avoidGod) }">{{ analysisSession.avoidGod || '-' }}</strong>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div class="fortune-side-card fortune-side-card--note">
+                    <span class="fortune-side-label">杩愬娍鍙傜収</span>
+                    <p>
+                      流年命盘按当前年份 {{ currentYear }} 展示大运、流年与小运的排盘变化，
+                      方便结合原局命盘一起看阶段走势。
+                    </p>
+                  </div>
+                </div>
+
+                <div v-if="chartMode === 'original' && chartExpanded" class="radar-card">
+                  <div class="radar-head">
+                    <strong>五行能量雷达图</strong>
+                    <span>按当前命盘五行占比展示</span>
+                  </div>
+                  <svg class="radar-chart" viewBox="0 0 220 200">
+                    <polygon v-for="(polygon, index) in radarGridPolygons" :key="index" :points="polygon" class="radar-grid" />
+                    <line v-for="axis in radarAxes" :key="axis.key" x1="110" y1="96" :x2="axis.linePoint.x" :y2="axis.linePoint.y" class="radar-axis" />
+                    <polygon :points="radarDataPoints" class="radar-area" />
+                    <circle
+                      v-for="item in wuxingOrder"
+                      :key="`${item.key}-point`"
+                      :cx="polarPoint((360 / wuxingOrder.length) * wuxingOrder.findIndex(axis => axis.key === item.key), 66 * Math.max(0, Math.min(Number(wuxingPercentMap[item.key] || 0), 100)) / 100).x"
+                      :cy="polarPoint((360 / wuxingOrder.length) * wuxingOrder.findIndex(axis => axis.key === item.key), 66 * Math.max(0, Math.min(Number(wuxingPercentMap[item.key] || 0), 100)) / 100).y"
+                      :fill="item.color"
+                      r="3.5"
+                    />
+                    <text
+                      v-for="axis in radarAxes"
+                      :key="`${axis.key}-label`"
+                      :x="axis.labelPoint.x"
+                      :y="axis.labelPoint.y"
+                      text-anchor="middle"
+                      dominant-baseline="middle"
+                      class="radar-label"
+                    >
+                      {{ axis.key }}
+                    </text>
+                  </svg>
+                  <div class="radar-legend">
+                    <div v-for="item in wuxingOrder" :key="item.key" class="radar-legend-item">
+                      <span class="radar-legend-dot" :style="{ background: item.color }"></span>
+                      <span>{{ item.key }}</span>
+                      <strong>{{ wuxingPercentMap[item.key] ?? 0 }}%</strong>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div v-if="analysisSession.wuxingSummary?.length" class="summary-tags">
+              <el-tag v-for="(item, index) in analysisSession.wuxingSummary" :key="index" round type="warning" effect="plain" size="small">
+                {{ item }}
+              </el-tag>
+            </div>
+          </div>
+
+          <div v-if="false" class="chart-card">
             <div class="chart-header">
               <div class="chart-header-main">
                 <span class="chart-badge">命盘</span>
@@ -256,13 +510,13 @@
 
             <el-form-item label="月">
               <el-select v-model="form.month">
-                <el-option v-for="month in 12" :key="month" :label="`${month}月`" :value="month" />
+                <el-option v-for="month in monthOptions" :key="month.value" :label="month.label" :value="month.value" />
               </el-select>
             </el-form-item>
 
             <el-form-item label="日">
               <el-select v-model="form.day">
-                <el-option v-for="day in 31" :key="day" :label="`${day}日`" :value="day" />
+                <el-option v-for="day in dayOptions" :key="day.value" :label="day.label" :value="day.value" />
               </el-select>
             </el-form-item>
           </div>
@@ -312,6 +566,28 @@ const WUXING_COLOR_MAP = { 金: '#ca8a04', 木: '#16a34a', 水: '#2563eb', 火: 
 
 const CARD_SHOP_URL = 'https://www.kufaka.com/shop/U94VUKO5'
 
+const CHART_GAN_COLOR_MAP = {
+  '\u7532': '#16a34a', '\u4e59': '#16a34a',
+  '\u4e19': '#dc2626', '\u4e01': '#dc2626',
+  '\u620a': '#78350f', '\u5df1': '#78350f',
+  '\u5e9a': '#ca8a04', '\u8f9b': '#ca8a04',
+  '\u58ec': '#2563eb', '\u7678': '#2563eb',
+}
+const CHART_ZHI_COLOR_MAP = {
+  '\u5b50': '#2563eb', '\u4ea5': '#2563eb',
+  '\u5bc5': '#16a34a', '\u536f': '#16a34a',
+  '\u5df3': '#dc2626', '\u5348': '#dc2626',
+  '\u7533': '#ca8a04', '\u9149': '#ca8a04',
+  '\u8fb0': '#78350f', '\u620c': '#78350f', '\u4e11': '#78350f', '\u672a': '#78350f',
+}
+const CHART_WUXING_COLOR_MAP = {
+  '\u91d1': '#ca8a04',
+  '\u6728': '#16a34a',
+  '\u6c34': '#2563eb',
+  '\u706b': '#dc2626',
+  '\u571f': '#78350f',
+}
+
 const showQuotaDialog = (msg) => {
   ElMessageBox.alert(
     `<p style="margin:0 0 12px;font-size:15px;color:#1e293b">${msg || '您的额度积分用完啦'}</p>
@@ -325,7 +601,7 @@ const showQuotaDialog = (msg) => {
   )
 }
 
-const wxColor = (char) => GAN_COLOR_MAP[char] || ZHI_COLOR_MAP[char] || '#374151'
+const wxColor = (char) => CHART_GAN_COLOR_MAP[char] || CHART_ZHI_COLOR_MAP[char] || GAN_COLOR_MAP[char] || ZHI_COLOR_MAP[char] || '#374151'
 
 const formatBaziGender = (value) => {
   if (value === '男') return '乾造'
@@ -336,7 +612,7 @@ const formatBaziGender = (value) => {
 const godColor = (god) => {
   if (!god || god === '-') return '#374151'
   const last = god[god.length - 1]
-  return WUXING_COLOR_MAP[last] || GAN_COLOR_MAP[last] || ZHI_COLOR_MAP[last] || '#374151'
+  return CHART_WUXING_COLOR_MAP[last] || CHART_GAN_COLOR_MAP[last] || CHART_ZHI_COLOR_MAP[last] || WUXING_COLOR_MAP[last] || GAN_COLOR_MAP[last] || ZHI_COLOR_MAP[last] || '#374151'
 }
 
 const readField = (source, keys = []) => {
@@ -355,16 +631,32 @@ const pillarItems = [
   { key: 'hour', label: '时柱' },
 ]
 
+const wuxingOrder = [
+  { key: '木', color: '#16a34a' },
+  { key: '火', color: '#dc2626' },
+  { key: '土', color: '#a16207' },
+  { key: '金', color: '#ca8a04' },
+  { key: '水', color: '#2563eb' },
+]
+
 const formVisible = ref(false)
 const submitting = ref(false)
 const sending = ref(false)
 const historyList = ref([])
 const analysisSession = ref(null)
+const chartExpanded = ref(false)
+const chartMode = ref('original')
+const selectedDaYunStartYear = ref(null)
+const selectedLiuNianYear = ref(null)
+const chartHeaderLabel = '\u547d\u76d8'
 const followupText = ref('')
 const analyzingStage = ref('')
 const streamCompleted = ref(false)
+const analyzingPercentValue = ref(0)
+let analyzingTimer = null
 
 const now = new Date()
+const currentYear = now.getFullYear()
 const form = ref({
   name: '',
   gender: '男',
@@ -381,6 +673,27 @@ const yearOptions = computed(() => {
   const options = []
   for (let year = 2100; year >= 1900; year -= 1) options.push(year)
   return options
+})
+
+const lunarMonthLabels = ['正月', '二月', '三月', '四月', '五月', '六月', '七月', '八月', '九月', '十月', '冬月', '腊月']
+const lunarDayLabels = [
+  '初一', '初二', '初三', '初四', '初五', '初六', '初七', '初八', '初九', '初十',
+  '十一', '十二', '十三', '十四', '十五', '十六', '十七', '十八', '十九', '二十',
+  '廿一', '廿二', '廿三', '廿四', '廿五', '廿六', '廿七', '廿八', '廿九', '三十', '三十一',
+]
+
+const monthOptions = computed(() => {
+  return Array.from({ length: 12 }, (_, index) => ({
+    value: index + 1,
+    label: form.value.birthType === 'lunar' ? lunarMonthLabels[index] : `${index + 1}月`,
+  }))
+})
+
+const dayOptions = computed(() => {
+  return Array.from({ length: 31 }, (_, index) => ({
+    value: index + 1,
+    label: form.value.birthType === 'lunar' ? lunarDayLabels[index] : `${index + 1}日`,
+  }))
 })
 
 const currentSummary = computed(() => {
@@ -405,12 +718,7 @@ const canSendFollowup = computed(() => {
   if (!analysisSession.value || sending.value || isAnalyzing.value) return false
   return visibleMessages.value.some(message => message.role === 'assistant' && !message.loading && String(message.content || '').trim())
 })
-const analyzingPercent = computed(() => {
-  if (analyzingStage.value === 'calculating') return 22
-  if (analyzingStage.value === 'structuring') return 48
-  if (analyzingStage.value === 'streaming') return streamCompleted.value ? 100 : 82
-  return 100
-})
+const analyzingPercent = computed(() => Math.max(0, Math.min(100, Math.round(analyzingPercentValue.value))))
 const analysisProgressLabel = computed(() => {
   if (analyzingStage.value === 'calculating') return '正在获取排盘信息'
   if (analyzingStage.value === 'structuring') return '正在整理命盘要点'
@@ -422,6 +730,397 @@ const analyzingLabel = computed(() => {
   if (analyzingStage.value === 'streaming') return 'AI 正在生成命理解读'
   return ''
 })
+
+const getPillarValue = key => analysisSession.value?.pillars?.[key] || '-'
+const getPillarStem = key => getPillarValue(key)?.[0] || '-'
+const getPillarBranch = key => getPillarValue(key)?.[1] || '-'
+const getMainStar = key => (key === 'day' ? '日主' : analysisSession.value?.shishen?.[key]?.gan || '-')
+const getHiddenStemText = key => {
+  const items = analysisSession.value?.canggan?.[key] || []
+  return items.length ? items.map(item => item.gan).filter(Boolean).join(' ') : '-'
+}
+const getViceStarText = key => {
+  const items = analysisSession.value?.canggan?.[key] || []
+  return items.length ? items.map(item => item.shishen).filter(Boolean).join('、') : '-'
+}
+const getKongwangText = key => analysisSession.value?.kongwang?.[key] || '-'
+const getNayinText = key => analysisSession.value?.nayin?.[key] || '-'
+const getShenshaText = key => {
+  const items = analysisSession.value?.shensha?.[key] || []
+  return items.length ? items.join('、') : '-'
+}
+
+const compactPillarCards = computed(() => pillarItems.map(item => ({
+  ...item,
+  value: item.key === 'day' ? analysisSession.value?.dayMaster || getPillarValue(item.key) : getPillarValue(item.key),
+})))
+
+const chartTableRows = computed(() => ([
+  { label: '日期', values: pillarItems.map(item => getPillarValue(item.key)) },
+  { label: '主星', values: pillarItems.map(item => getMainStar(item.key)) },
+  { label: '天干', values: pillarItems.map(item => getPillarStem(item.key)) },
+  { label: '地支', values: pillarItems.map(item => getPillarBranch(item.key)) },
+  { label: '藏干', values: pillarItems.map(item => getHiddenStemText(item.key)) },
+  { label: '副星', values: pillarItems.map(item => getViceStarText(item.key)) },
+  { label: '空亡', values: pillarItems.map(item => getKongwangText(item.key)) },
+  { label: '纳音', values: pillarItems.map(item => getNayinText(item.key)) },
+  { label: '神煞', values: pillarItems.map(item => getShenshaText(item.key)) },
+]))
+
+const getHiddenStemValues = key => (analysisSession.value?.canggan?.[key] || []).map(item => item?.gan).filter(Boolean)
+const getViceStarValues = key => (analysisSession.value?.canggan?.[key] || []).map(item => item?.shishen).filter(Boolean)
+const getShenshaValues = key => (analysisSession.value?.shensha?.[key] || []).filter(Boolean)
+
+const enhancedChartTableRows = computed(() => ([
+  { label: '鍥涙煴', type: 'pillar', values: pillarItems.map(item => getPillarValue(item.key)) },
+  { label: '涓绘槦', type: 'plain', values: pillarItems.map(item => getMainStar(item.key)) },
+  { label: '澶╁共', type: 'gan', values: pillarItems.map(item => getPillarStem(item.key)) },
+  { label: '鍦版敮', type: 'zhi', values: pillarItems.map(item => getPillarBranch(item.key)) },
+  { label: '钘忓共', type: 'stack', values: pillarItems.map(item => getHiddenStemValues(item.key)) },
+  { label: '鍓槦', type: 'stack', values: pillarItems.map(item => getViceStarValues(item.key)) },
+  { label: '绌轰骸', type: 'plain', values: pillarItems.map(item => getKongwangText(item.key)) },
+  { label: '绾抽煶', type: 'plain', values: pillarItems.map(item => getNayinText(item.key)) },
+  { label: '绁炵厼', type: 'tags', values: pillarItems.map(item => getShenshaValues(item.key)) },
+]))
+
+const displayChartRows = computed(() => ([
+  { label: '主星', type: 'plain', values: pillarItems.map(item => getMainStar(item.key)) },
+  { label: '天干', type: 'gan', values: pillarItems.map(item => getPillarStem(item.key)) },
+  { label: '地支', type: 'zhi', values: pillarItems.map(item => getPillarBranch(item.key)) },
+  { label: '藏干', type: 'stack-wuxing', values: pillarItems.map(item => getHiddenStemValues(item.key)) },
+  { label: '副星', type: 'stack-god', values: pillarItems.map(item => getViceStarValues(item.key)) },
+  { label: '空亡', type: 'plain', values: pillarItems.map(item => getKongwangText(item.key)) },
+  { label: '纳音', type: 'plain', values: pillarItems.map(item => getNayinText(item.key)) },
+  { label: '神煞', type: 'tags', values: pillarItems.map(item => getShenshaValues(item.key)) },
+]))
+
+const escapeHtml = (text = '') => String(text)
+  .replace(/&/g, '&amp;')
+  .replace(/</g, '&lt;')
+  .replace(/>/g, '&gt;')
+  .replace(/"/g, '&quot;')
+  .replace(/'/g, '&#39;')
+
+const cleanChartRows = computed(() => ([
+  { label: '\u4e3b\u661f', type: 'plain', values: pillarItems.map(item => getMainStar(item.key)) },
+  { label: '\u5929\u5e72', type: 'gan', values: pillarItems.map(item => getPillarStem(item.key)) },
+  { label: '\u5730\u652f', type: 'zhi', values: pillarItems.map(item => getPillarBranch(item.key)) },
+  { label: '\u85cf\u5e72', type: 'stack-wuxing', values: pillarItems.map(item => getHiddenStemValues(item.key)) },
+  { label: '\u526f\u661f', type: 'stack-god', values: pillarItems.map(item => getViceStarValues(item.key)) },
+  { label: '\u7a7a\u4ea1', type: 'plain', values: pillarItems.map(item => getKongwangText(item.key)) },
+  { label: '\u7eb3\u97f3', type: 'plain', values: pillarItems.map(item => getNayinText(item.key)) },
+  { label: '\u795e\u715e', type: 'tags', values: pillarItems.map(item => getShenshaValues(item.key)) },
+]))
+
+const STEM_ORDER = ['\u7532', '\u4e59', '\u4e19', '\u4e01', '\u620a', '\u5df1', '\u5e9a', '\u8f9b', '\u58ec', '\u7678']
+const BRANCH_ORDER = ['\u5b50', '\u4e11', '\u5bc5', '\u536f', '\u8fb0', '\u5df3', '\u5348', '\u672a', '\u7533', '\u9149', '\u620c', '\u4ea5']
+const STEM_WUXING_INDEX = { '\u7532': 0, '\u4e59': 0, '\u4e19': 1, '\u4e01': 1, '\u620a': 2, '\u5df1': 2, '\u5e9a': 3, '\u8f9b': 3, '\u58ec': 4, '\u7678': 4 }
+const NAYIN_TABLE_FRONT = [
+  '\u6d77\u4e2d\u91d1', '\u6d77\u4e2d\u91d1', '\u7089\u4e2d\u706b', '\u7089\u4e2d\u706b', '\u5927\u6797\u6728', '\u5927\u6797\u6728', '\u8def\u65c1\u571f', '\u8def\u65c1\u571f', '\u5251\u950b\u91d1', '\u5251\u950b\u91d1',
+  '\u5c71\u5934\u706b', '\u5c71\u5934\u706b', '\u6da7\u4e0b\u6c34', '\u6da7\u4e0b\u6c34', '\u57ce\u5934\u571f', '\u57ce\u5934\u571f', '\u767d\u8721\u91d1', '\u767d\u8721\u91d1', '\u6768\u67f3\u6728', '\u6768\u67f3\u6728',
+  '\u6cc9\u4e2d\u6c34', '\u6cc9\u4e2d\u6c34', '\u5c4b\u4e0a\u571f', '\u5c4b\u4e0a\u571f', '\u970d\u96f7\u706b', '\u970d\u96f7\u706b', '\u677e\u67cf\u6728', '\u677e\u67cf\u6728', '\u957f\u6d41\u6c34', '\u957f\u6d41\u6c34',
+  '\u7802\u77f3\u91d1', '\u7802\u77f3\u91d1', '\u5c71\u4e0b\u706b', '\u5c71\u4e0b\u706b', '\u5e73\u5730\u6728', '\u5e73\u5730\u6728', '\u58c1\u4e0a\u571f', '\u58c1\u4e0a\u571f', '\u91d1\u7b94\u91d1', '\u91d1\u7b94\u91d1',
+  '\u8986\u706f\u706b', '\u8986\u706f\u706b', '\u5929\u6cb3\u6c34', '\u5929\u6cb3\u6c34', '\u5927\u9a7f\u571f', '\u5927\u9a7f\u571f', '\u9497\u948f\u91d1', '\u9497\u948f\u91d1', '\u6851\u67d8\u6728', '\u6851\u67d8\u6728',
+  '\u5927\u6eaa\u6c34', '\u5927\u6eaa\u6c34', '\u6c99\u4e2d\u571f', '\u6c99\u4e2d\u571f', '\u5929\u4e0a\u706b', '\u5929\u4e0a\u706b', '\u77f3\u69b4\u6728', '\u77f3\u69b4\u6728', '\u5927\u6d77\u6c34', '\u5927\u6d77\u6c34',
+]
+const HIDDEN_STEM_MAP = {
+  '\u5b50': ['\u7678'],
+  '\u4e11': ['\u5df1', '\u7678', '\u8f9b'],
+  '\u5bc5': ['\u7532', '\u4e19', '\u620a'],
+  '\u536f': ['\u4e59'],
+  '\u8fb0': ['\u620a', '\u4e59', '\u7678'],
+  '\u5df3': ['\u4e19', '\u5e9a', '\u620a'],
+  '\u5348': ['\u4e01', '\u5df1'],
+  '\u672a': ['\u5df1', '\u4e01', '\u4e59'],
+  '\u7533': ['\u5e9a', '\u58ec', '\u620a'],
+  '\u9149': ['\u8f9b'],
+  '\u620c': ['\u620a', '\u8f9b', '\u4e01'],
+  '\u4ea5': ['\u58ec', '\u7532'],
+}
+
+const getShiShenByGan = (dayGan, targetGan) => {
+  if (!dayGan || !targetGan || !STEM_ORDER.includes(dayGan) || !STEM_ORDER.includes(targetGan)) return '-'
+  const dayIndex = STEM_ORDER.indexOf(dayGan)
+  const targetIndex = STEM_ORDER.indexOf(targetGan)
+  const diff = (targetIndex - dayIndex + 10) % 10
+  const sameYinYang = dayIndex % 2 === targetIndex % 2
+  const map = {
+    0: sameYinYang ? '\u6bd4\u80a9' : '\u52ab\u8d22',
+    1: sameYinYang ? '\u98df\u795e' : '\u4f24\u5b98',
+    2: sameYinYang ? '\u504f\u8d22' : '\u6b63\u8d22',
+    3: sameYinYang ? '\u4e03\u6740' : '\u6b63\u5b98',
+    4: sameYinYang ? '\u504f\u5370' : '\u6b63\u5370',
+  }
+  return map[Math.floor(diff / 2)] || '-'
+}
+
+const getFortuneHiddenStems = zhi => HIDDEN_STEM_MAP[zhi] || []
+const isMaleGender = value => String(value || '').includes('\u7537')
+const getFortuneViceStars = (dayGan, zhi) => getFortuneHiddenStems(zhi).map(gan => getShiShenByGan(dayGan, gan)).filter(Boolean)
+const getFortuneNayin = ganZhi => {
+  if (!ganZhi || ganZhi.length < 2) return '-'
+  const ganIndex = STEM_ORDER.indexOf(ganZhi[0])
+  const zhiIndex = BRANCH_ORDER.indexOf(ganZhi[1])
+  if (ganIndex < 0 || zhiIndex < 0) return '-'
+  return NAYIN_TABLE_FRONT[ganIndex * 6 + Math.floor(zhiIndex / 2)] || '-'
+}
+const getFortuneKongwang = ganZhi => {
+  if (!ganZhi || ganZhi.length < 2) return '-'
+  const ganIndex = STEM_ORDER.indexOf(ganZhi[0])
+  const zhiIndex = BRANCH_ORDER.indexOf(ganZhi[1])
+  if (ganIndex < 0 || zhiIndex < 0) return '-'
+  const diff = ((zhiIndex - ganIndex) % 12 + 12) % 12
+  return `${BRANCH_ORDER[(diff + 10) % 12]}${BRANCH_ORDER[(diff + 11) % 12]}`
+}
+
+const buildFortuneColumn = (key, label, ganZhi, extra = {}) => ({
+  key,
+  label,
+  gan: ganZhi?.[0] || '-',
+  zhi: ganZhi?.[1] || '-',
+  mainStar: key === 'day' ? '\u65e5\u4e3b' : (ganZhi?.[0] ? getShiShenByGan(analysisSession.value?.dayMaster, ganZhi[0]) : '-'),
+  hiddenStems: getFortuneHiddenStems(ganZhi?.[1]),
+  viceStars: getFortuneViceStars(analysisSession.value?.dayMaster, ganZhi?.[1]),
+  nayin: getFortuneNayin(ganZhi),
+  kongwang: getFortuneKongwang(ganZhi),
+  shensha: extra.shensha || [],
+  ...extra,
+})
+
+const normalizeYear = value => {
+  const year = Number(value)
+  return Number.isFinite(year) ? year : null
+}
+
+const selectedLiuNian = computed(() => {
+  const list = Array.isArray(analysisSession.value?.liuNian) ? analysisSession.value.liuNian : []
+  const selectedYear = normalizeYear(selectedLiuNianYear.value)
+  if (selectedYear !== null) {
+    return list.find(item => Number(item.year) === selectedYear) || null
+  }
+  return list.find(item => Number(item.year) === currentYear) || list[list.length - 1] || null
+})
+
+const selectedDaYun = computed(() => {
+  const list = Array.isArray(analysisSession.value?.dayun) ? analysisSession.value.dayun : []
+  const selectedStartYear = normalizeYear(selectedDaYunStartYear.value)
+  if (selectedStartYear !== null) {
+    const picked = list.find(item => Number(item.startYear) === selectedStartYear)
+    if (picked) return picked
+  }
+  const selectedYear = normalizeYear(selectedLiuNian.value?.year)
+  if (selectedYear !== null) {
+    const matched = list.find(item => selectedYear >= Number(item.startYear) && selectedYear <= Number(item.endYear))
+    if (matched) return matched
+  }
+  return list.find(item => currentYear >= Number(item.startYear) && currentYear <= Number(item.endYear)) || list[0] || null
+})
+
+const fortuneColumns = computed(() => ([
+  buildFortuneColumn('currentYear', '\u6d41\u5e74', selectedLiuNian.value?.ganZhi || '', {
+    shensha: selectedLiuNian.value?.shensha || [],
+  }),
+  buildFortuneColumn('currentDaYun', '\u5927\u8fd0', selectedDaYun.value?.ganZhi || '', {
+    shensha: selectedDaYun.value?.shensha || [],
+  }),
+  ...pillarItems.map(item => buildFortuneColumn(item.key, item.label, getPillarValue(item.key), {
+    shensha: getShenshaValues(item.key),
+  })),
+]))
+
+const fortuneChartRows = computed(() => {
+  const baseRows = [
+    { label: '\u4e3b\u661f', type: 'plain', values: fortuneColumns.value.map(item => item.mainStar) },
+    { label: '\u5929\u5e72', type: 'gan', values: fortuneColumns.value.map(item => item.gan) },
+    { label: '\u5730\u652f', type: 'zhi', values: fortuneColumns.value.map(item => item.zhi) },
+    { label: '\u85cf\u5e72', type: 'stack-wuxing', values: fortuneColumns.value.map(item => item.hiddenStems) },
+  ]
+  if (!chartExpanded.value) return baseRows
+  return [
+    ...baseRows,
+    { label: '\u526f\u661f', type: 'stack-god', values: fortuneColumns.value.map(item => item.viceStars) },
+    { label: '\u7a7a\u4ea1', type: 'plain', values: fortuneColumns.value.map(item => item.kongwang) },
+    { label: '\u7eb3\u97f3', type: 'plain', values: fortuneColumns.value.map(item => item.nayin) },
+    { label: '\u795e\u715e', type: 'tags', values: fortuneColumns.value.map(item => item.shensha) },
+  ]
+})
+
+const formatFortuneCell = (row, value) => formatChartCell(row, value)
+
+const visibleDaYun = computed(() => {
+  const list = Array.isArray(analysisSession.value?.dayun) ? analysisSession.value.dayun : []
+  return list.slice(0, 8)
+})
+
+const currentDaYun = computed(() => {
+  return visibleDaYun.value.find(item => currentYear >= Number(item.startYear) && currentYear <= Number(item.endYear)) || visibleDaYun.value[0] || null
+})
+
+const visibleLiuNian = computed(() => {
+  const list = Array.isArray(analysisSession.value?.liuNian) ? analysisSession.value.liuNian : []
+  if (!list.length) return []
+  const activeDaYun = selectedDaYun.value
+  if (activeDaYun) {
+    return list.filter(item => {
+      const year = Number(item.year)
+      return year >= Number(activeDaYun.startYear) && year <= Number(activeDaYun.endYear)
+    }).slice(0, 10)
+  }
+  return list.slice(0, 10)
+})
+
+const getXiaoYunForYear = year => {
+  const solarYear = normalizeYear(analysisSession.value?.birthSolarYear)
+  const hourPillar = analysisSession.value?.pillars?.hour || ''
+  const yearPillar = analysisSession.value?.pillars?.year || ''
+  const targetYear = normalizeYear(year)
+  if (solarYear === null || targetYear === null || hourPillar.length < 2 || yearPillar.length < 2) return null
+  const hourGanIndex = STEM_ORDER.indexOf(hourPillar[0])
+  const hourZhiIndex = BRANCH_ORDER.indexOf(hourPillar[1])
+  const yearGanIndex = STEM_ORDER.indexOf(yearPillar[0])
+  if (hourGanIndex < 0 || hourZhiIndex < 0 || yearGanIndex < 0) return null
+  const forward = (yearGanIndex % 2 === 0 && isMaleGender(analysisSession.value?.gender)) || (yearGanIndex % 2 === 1 && !isMaleGender(analysisSession.value?.gender))
+  const age = Math.max(targetYear - solarYear + 1, 1)
+  const step = forward ? age : -age
+  const gan = STEM_ORDER[((hourGanIndex + step) % 10 + 10) % 10]
+  const zhi = BRANCH_ORDER[((hourZhiIndex + step) % 12 + 12) % 12]
+  return { year: targetYear, age, gan, zhi, ganZhi: `${gan}${zhi}` }
+}
+
+const currentLiuNian = computed(() => {
+  return visibleLiuNian.value.find(item => Number(item.year) === currentYear) || visibleLiuNian.value[visibleLiuNian.value.length - 1] || null
+})
+
+const selectDaYun = item => {
+  selectedDaYunStartYear.value = normalizeYear(item?.startYear)
+  const startYear = normalizeYear(item?.startYear)
+  const endYear = normalizeYear(item?.endYear)
+  if (startYear !== null && endYear !== null) {
+    selectedLiuNianYear.value = currentYear >= startYear && currentYear <= endYear ? currentYear : startYear
+  }
+}
+
+const selectLiuNian = item => {
+  selectedLiuNianYear.value = normalizeYear(item?.year)
+}
+
+const resetFortuneSelection = () => {
+  selectedDaYunStartYear.value = null
+  selectedLiuNianYear.value = currentYear
+}
+
+const formatChartCell = (row, value) => {
+  if (row?.type === 'pillar') {
+    const stem = value?.[0] || '-'
+    const branch = value?.[1] || '-'
+    return [
+      `<span class="wx-text wx-text--lg" style="color:${wxColor(stem)}">${escapeHtml(stem)}</span>`,
+      `<span class="wx-text wx-text--lg" style="color:${wxColor(branch)}">${escapeHtml(branch)}</span>`,
+    ].join('')
+  }
+
+  if (row?.type === 'gan' || row?.type === 'zhi') {
+    const display = value || '-'
+    return `<span class="wx-text wx-text--xl" style="color:${wxColor(display)}">${escapeHtml(display)}</span>`
+  }
+
+  if (row?.type === 'stack-wuxing' || row?.type === 'stack-god') {
+    const items = Array.isArray(value) ? value : []
+    if (!items.length) return '-'
+    return `<span class="cell-stack">${items.map(item => {
+      const color = row.type === 'stack-wuxing' ? wxColor(item) : '#6b4f2a'
+      const extraClass = row.type === 'stack-god' ? ' wx-text--god' : ''
+      return `<span class="cell-stack-item"><span class="wx-text${extraClass}" style="color:${color}">${escapeHtml(item)}</span></span>`
+    }).join('')}</span>`
+  }
+
+  if (row?.type === 'stack') {
+    const items = Array.isArray(value) ? value : []
+    if (!items.length) return '-'
+    return `<span class="cell-stack">${items.map(item => {
+      const color = row.label === '钘忓共' ? wxColor(item) : '#6b4f2a'
+      const extraClass = row.label === '鍓槦' ? ' wx-text--god' : ''
+      return `<span class="cell-stack-item"><span class="wx-text${extraClass}" style="color:${color}">${escapeHtml(item)}</span></span>`
+    }).join('')}</span>`
+  }
+
+  if (row?.type === 'tags') {
+    const items = Array.isArray(value) ? value : []
+    if (!items.length) return '-'
+    return `<span class="cell-tags">${items.map(item => `<span class="cell-tag">${escapeHtml(item)}</span>`).join('')}</span>`
+  }
+
+  return escapeHtml(value || '-')
+}
+
+const wuxingPercentMap = computed(() => analysisSession.value?.wuxingProfile?.percent || {})
+const wuxingCountMap = computed(() => analysisSession.value?.wuxingProfile?.count || {})
+
+const polarPoint = (angleDeg, radius, centerX = 110, centerY = 96) => {
+  const rad = (angleDeg - 90) * Math.PI / 180
+  return {
+    x: centerX + Math.cos(rad) * radius,
+    y: centerY + Math.sin(rad) * radius,
+  }
+}
+
+const radarGridPolygons = computed(() => {
+  const levels = [0.25, 0.5, 0.75, 1]
+  return levels.map(level => wuxingOrder.map((_, index) => {
+    const point = polarPoint((360 / wuxingOrder.length) * index, 66 * level)
+    return `${point.x},${point.y}`
+  }).join(' '))
+})
+
+const radarAxes = computed(() => wuxingOrder.map((item, index) => {
+  const angle = (360 / wuxingOrder.length) * index
+  const linePoint = polarPoint(angle, 72)
+  const labelPoint = polarPoint(angle, 87)
+  return { ...item, linePoint, labelPoint }
+}))
+
+const radarDataPoints = computed(() => wuxingOrder.map((item, index) => {
+  const percent = Number(wuxingPercentMap.value[item.key] || 0)
+  const point = polarPoint((360 / wuxingOrder.length) * index, 66 * Math.max(0, Math.min(percent, 100)) / 100)
+  return `${point.x},${point.y}`
+}).join(' '))
+
+const stopAnalyzingProgress = () => {
+  if (analyzingTimer) {
+    clearInterval(analyzingTimer)
+    analyzingTimer = null
+  }
+}
+
+const stageProgressConfig = stage => {
+  if (stage === 'calculating') return { start: 8, target: 34, step: 2.4, interval: 260 }
+  if (stage === 'structuring') return { start: 36, target: 68, step: 1.8, interval: 240 }
+  if (stage === 'streaming') return { start: 72, target: 95, step: 1.2, interval: 280 }
+  return { start: 0, target: 100, step: 1, interval: 240 }
+}
+
+const setAnalyzingStage = stage => {
+  analyzingStage.value = stage
+  stopAnalyzingProgress()
+
+  if (!stage) {
+    analyzingPercentValue.value = 100
+    return
+  }
+
+  const { start, target, step, interval } = stageProgressConfig(stage)
+  analyzingPercentValue.value = Math.max(analyzingPercentValue.value || 0, start)
+  analyzingTimer = setInterval(() => {
+    if (analyzingPercentValue.value >= target) return
+    analyzingPercentValue.value = Math.min(target, analyzingPercentValue.value + step)
+  }, interval)
+}
+
+const completeAnalyzingProgress = async () => {
+  stopAnalyzingProgress()
+  analyzingPercentValue.value = 100
+  await sleep(180)
+}
 
 const formatDate = value => (value ? new Date(value).toLocaleString('zh-CN') : '')
 
@@ -566,6 +1265,44 @@ const normalizeStructuredResult = (parsed, fallbackData) => {
 
 const createAssistantLoader = () => ({ role: 'assistant', content: '', loading: true })
 
+const enrichSessionDetail = (sessionLike = {}, sourceData = {}) => {
+  const sourceShishen = sourceData?.shiShen || {}
+  const sourceBazi = sourceData?.bazi || {}
+  const sourceWuxing = sourceData?.wuxing || {}
+
+  const canggan = {}
+  const shensha = {}
+  const kongwang = {}
+
+  pillarItems.forEach(({ key }) => {
+    canggan[key] = Array.isArray(sessionLike?.canggan?.[key])
+      ? sessionLike.canggan[key]
+      : Array.isArray(sourceShishen?.[key]?.cangGan)
+        ? sourceShishen[key].cangGan.map(item => ({
+          gan: item?.gan || '',
+          shishen: item?.shiShen || item?.shishen || '',
+        }))
+        : []
+    shensha[key] = Array.isArray(sessionLike?.shensha?.[key])
+      ? sessionLike.shensha[key]
+      : Array.isArray(sourceBazi?.[key]?.shensha)
+        ? sourceBazi[key].shensha
+        : []
+    kongwang[key] = sessionLike?.kongwang?.[key] || sourceBazi?.[key]?.kong || ''
+  })
+
+  return {
+    ...sessionLike,
+    canggan,
+    shensha,
+    kongwang,
+    birthSolarYear: sessionLike?.birthSolarYear || sourceData?.solar?.year || null,
+    wuxingProfile: sessionLike?.wuxingProfile && typeof sessionLike.wuxingProfile === 'object'
+      ? sessionLike.wuxingProfile
+      : sourceWuxing,
+  }
+}
+
 const persistSession = async () => {
   const session = analysisSession.value
   if (!session?.historyId) return
@@ -573,11 +1310,18 @@ const payload = {
     sourcePrompt: session.sourcePrompt,
     pillars: session.pillars,
     shishen: session.shishen,
+    canggan: session.canggan,
+    shensha: session.shensha,
+    kongwang: session.kongwang,
     nayin: session.nayin,
+    wuxingProfile: session.wuxingProfile,
     dayMaster: session.dayMaster,
     pattern: session.pattern,
     usefulGod: session.usefulGod,
     avoidGod: session.avoidGod,
+    xiaoyun: session.xiaoyun,
+    dayun: session.dayun,
+    liuNian: session.liuNian,
     wuxingSummary: session.wuxingSummary,
     displayMessages: (session.displayMessages || [])
       .filter(item => !item.loading)
@@ -595,7 +1339,7 @@ const fetchHistory = async () => {
   } catch {}
 }
 
-const callAi = async (messages, contextType = 'bazi_interpretation') => {
+const callAi = async (messages, contextType = 'qiangu_ziping') => {
   const token = localStorage.getItem('token')
   if (!token) {
     throw new Error('登录状态已失效，请重新登录后再试')
@@ -623,7 +1367,7 @@ const callAi = async (messages, contextType = 'bazi_interpretation') => {
 
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms))
 
-const buildStreamingSession = (data, structured) => ({
+const buildStreamingSession = (data, structured) => enrichSessionDetail({
   name: data.name,
   gender: data.gender,
   birthText: buildBirthText(data),
@@ -637,9 +1381,12 @@ const buildStreamingSession = (data, structured) => ({
   pattern: structured.pattern,
   usefulGod: structured.usefulGod,
   avoidGod: structured.avoidGod,
+  xiaoyun: data.xiaoyun || structured.xiaoyun || null,
+  dayun: Array.isArray(data.dayun) ? data.dayun : (Array.isArray(structured.dayun) ? structured.dayun : []),
+  liuNian: Array.isArray(data.liuNian) ? data.liuNian : [],
   wuxingSummary: structured.wuxingSummary,
   displayMessages: [createAssistantLoader()],
-})
+}, data)
 
 const buildPendingSession = data => ({
   name: data.name,
@@ -650,11 +1397,18 @@ const buildPendingSession = data => ({
   sourcePrompt: '',
   pillars: {},
   shishen: {},
+  canggan: {},
+  shensha: {},
+  kongwang: {},
   nayin: {},
+  wuxingProfile: {},
   dayMaster: '',
   pattern: '',
   usefulGod: '',
   avoidGod: '',
+  xiaoyun: null,
+  dayun: [],
+  liuNian: [],
   wuxingSummary: [],
   displayMessages: [createAssistantLoader()],
 })
@@ -676,7 +1430,7 @@ const buildFollowupContextPrompt = session => {
   ].join('\n')
 }
 
-const callAiStream = async (messages, onDelta, contextType = 'bazi_interpretation') => {
+const callAiStream = async (messages, onDelta, contextType = 'qiangu_ziping') => {
   const token = localStorage.getItem('token')
   if (!token) {
     throw new Error('登录状态已失效，请重新登录后再试')
@@ -772,8 +1526,12 @@ const calculateBaziWithRetry = async payload => {
 const handleAnalyzeStream = async () => {
   submitting.value = true
   formVisible.value = false
-  analyzingStage.value = 'calculating'
+  analyzingPercentValue.value = 0
+  setAnalyzingStage('calculating')
   streamCompleted.value = false
+  chartExpanded.value = false
+  chartMode.value = 'original'
+  resetFortuneSelection()
   analysisSession.value = buildPendingSession(form.value)
   followupText.value = ''
   try {
@@ -782,7 +1540,7 @@ const handleAnalyzeStream = async () => {
       throw new Error(calcRes.msg || '排盘失败')
     }
 
-    analyzingStage.value = 'structuring'
+    setAnalyzingStage('structuring')
     const structuredPayload = await structureBazi(calcRes.data)
     if (structuredPayload.code !== 200 || !structuredPayload.data?.structured) {
       throw new Error(structuredPayload.msg || '命盘结构化失败')
@@ -790,7 +1548,7 @@ const handleAnalyzeStream = async () => {
     const structured = normalizeStructuredResult(structuredPayload.data.structured, calcRes.data)
 
     analysisSession.value = buildStreamingSession(calcRes.data, structured)
-    analyzingStage.value = 'streaming'
+    setAnalyzingStage('streaming')
 
     const loader = analysisSession.value.displayMessages[0]
     await callAiStream([
@@ -799,8 +1557,9 @@ const handleAnalyzeStream = async () => {
     ], content => {
       loader.content = content
       loader.loading = false
-    }, 'bazi_interpretation')
+    })
     streamCompleted.value = true
+    await completeAnalyzingProgress()
 } catch (error) {
     const msg = error.message || '生成命理解读失败'
     if (/额度|429|上限/.test(msg)) {
@@ -815,6 +1574,7 @@ const handleAnalyzeStream = async () => {
       ElMessage.error(msg)
     }
 } finally {
+    stopAnalyzingProgress()
     analyzingStage.value = ''
     await persistSession()
     await fetchHistory()
@@ -841,7 +1601,8 @@ const sendFollowupStream = async () => {
 
   followupText.value = ''
   sending.value = true
-  analyzingStage.value = 'streaming'
+  setAnalyzingStage('streaming')
+  analyzingPercentValue.value = Math.max(analyzingPercentValue.value, 72)
   streamCompleted.value = false
 
   try {
@@ -859,12 +1620,14 @@ const sendFollowupStream = async () => {
     await callAiStream(payloadMessages, content => {
       loader.content = content || 'AI 没有返回内容，请稍后重试。'
       loader.loading = false
-    }, 'bazi_interpretation')
+    })
     streamCompleted.value = true
+    await completeAnalyzingProgress()
   } catch (error) {
     loader.content = `请求出错：${error.message}`
   } finally {
     loader.loading = false
+    stopAnalyzingProgress()
     analyzingStage.value = ''
     await persistSession()
     await fetchHistory()
@@ -885,7 +1648,10 @@ const loadHistorySession = async item => {
     if (res.code === 200 && res.data) {
       const savedSession = res.data.aiSession
 const structured = normalizeStructuredResult(savedSession)
-      analysisSession.value = {
+      chartExpanded.value = false
+      chartMode.value = 'original'
+      resetFortuneSelection()
+      analysisSession.value = enrichSessionDetail({
         name: res.data.name,
         gender: res.data.gender,
         birthText: buildBirthText(res.data),
@@ -899,6 +1665,9 @@ const structured = normalizeStructuredResult(savedSession)
         pattern: structured.pattern,
         usefulGod: structured.usefulGod,
         avoidGod: structured.avoidGod,
+        xiaoyun: savedSession?.xiaoyun || res.data.xiaoyun || null,
+        dayun: savedSession?.dayun || res.data.dayun || [],
+        liuNian: savedSession?.liuNian || res.data.liuNian || [],
         wuxingSummary: structured.wuxingSummary,
         displayMessages: savedSession?.displayMessages?.length
           ? savedSession.displayMessages
@@ -908,7 +1677,8 @@ const structured = normalizeStructuredResult(savedSession)
                 content: '这条历史排盘只保留了基础命盘信息，没有保存当时的 AI 对话内容。如需继续追问，建议新建一条已保存会话的解析记录。',
               },
             ],
-      }
+      }, res.data)
+      chartMode.value = 'original'
       followupText.value = ''
     }
   } catch {
@@ -929,7 +1699,10 @@ const handleAnalyze = async () => {
     const aiText = extractAiText(aiPayload)
     const parsed = parseAiJson(aiText)
 
-    analysisSession.value = {
+    chartExpanded.value = false
+    chartMode.value = 'original'
+    resetFortuneSelection()
+    analysisSession.value = enrichSessionDetail({
       name: calcRes.data.name,
       gender: calcRes.data.gender,
       birthText: buildBirthText(calcRes.data),
@@ -942,9 +1715,12 @@ const handleAnalyze = async () => {
       pattern: parsed.pattern || '',
       usefulGod: parsed.usefulGod || '',
       avoidGod: parsed.avoidGod || '',
+      xiaoyun: calcRes.data.xiaoyun || null,
+      dayun: calcRes.data.dayun || [],
+      liuNian: calcRes.data.liuNian || [],
       wuxingSummary: parsed.wuxingSummary || [],
       displayMessages: [{ role: 'assistant', content: parsed.analysisMarkdown || '' }],
-    }
+    }, calcRes.data)
 
     await persistSession()
     followupText.value = ''
@@ -1012,7 +1788,10 @@ const loadHistory = async item => {
     const res = await getBaziHistoryDetail(item.id)
     if (res.code === 200 && res.data) {
       const savedSession = res.data.aiSession
-      analysisSession.value = {
+      chartExpanded.value = false
+      chartMode.value = 'original'
+      resetFortuneSelection()
+      analysisSession.value = enrichSessionDetail({
         name: res.data.name,
         gender: res.data.gender,
         birthText: buildBirthText(res.data),
@@ -1039,7 +1818,7 @@ const loadHistory = async item => {
               content: '这条历史排盘只保留了基础命盘信息，没有保存当时的 AI 命理消息。如需继续追问，请先新建一条会话已保存的解析记录。',
             },
           ],
-      }
+      }, res.data)
       followupText.value = ''
     }
   } catch {
@@ -1263,6 +2042,681 @@ onMounted(() => {
   background: linear-gradient(180deg, #fffdf8, #fff);
   border: 1px solid #fde6b6;
   box-shadow: 0 4px 16px rgba(253, 230, 102, 0.08);
+}
+
+.chart-card--enhanced {
+  gap: 14px;
+  padding: 18px;
+}
+
+.chart-toolbar {
+  display: flex;
+  justify-content: space-between;
+  gap: 14px;
+  align-items: flex-start;
+}
+
+.chart-toolbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.chart-toggle {
+  color: #c2410c !important;
+  font-weight: 600;
+}
+
+.chart-mode-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  align-self: flex-start;
+  padding: 4px;
+  border-radius: 999px;
+  background: rgba(255, 247, 237, 0.92);
+  border: 1px solid rgba(245, 158, 11, 0.22);
+}
+
+.chart-mode-pill {
+  border: none;
+  background: transparent;
+  color: #9a3412;
+  border-radius: 999px;
+  padding: 8px 14px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.chart-mode-pill--active {
+  background: linear-gradient(135deg, #ea580c, #fb923c);
+  color: #fff;
+  box-shadow: 0 8px 18px rgba(234, 88, 12, 0.18);
+}
+
+.chart-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(260px, 0.9fr);
+  gap: 16px;
+  align-items: stretch;
+}
+
+.chart-left,
+.chart-right {
+  min-width: 0;
+}
+
+.chart-layout--fortune {
+  grid-template-columns: 1fr;
+}
+
+.chart-left--fortune {
+  grid-column: 1 / -1;
+}
+
+.compact-chart-table {
+  border-radius: 16px;
+  border: 1px solid rgba(245, 158, 11, 0.28);
+  overflow: hidden;
+  background: linear-gradient(180deg, #ffffff, #fff8ec);
+}
+
+.compact-chart-head,
+.compact-chart-row {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.compact-chart-head {
+  background: rgba(251, 191, 36, 0.16);
+}
+
+.compact-chart-head span,
+.compact-chart-row span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 42px;
+  border-right: 1px solid #f3e1bf;
+  border-bottom: 1px solid #f3e1bf;
+  font-weight: 700;
+}
+
+.compact-chart-head span {
+  color: #7c2d12;
+  font-size: 13px;
+}
+
+.compact-chart-row span {
+  font-size: 24px;
+  line-height: 1;
+}
+
+.compact-chart-head span:last-child,
+.compact-chart-row span:last-child {
+  border-right: none;
+}
+
+.compact-chart-row:last-child span {
+  border-bottom: none;
+}
+
+.compact-pillars {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.compact-pillar {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 14px 12px;
+  border-radius: 14px;
+  border: 1px solid rgba(245, 158, 11, 0.22);
+  background: linear-gradient(180deg, #ffffff, #fff8ec);
+}
+
+.compact-pillar-label {
+  font-size: 12px;
+  color: #b45309;
+  font-weight: 600;
+}
+
+.compact-pillar strong {
+  font-size: 22px;
+  line-height: 1.1;
+}
+
+.chart-table {
+  border-radius: 16px;
+  border: 1px solid #f3e1bf;
+  overflow: hidden;
+  background: #fffdfa;
+}
+
+.chart-table-head,
+.chart-table-row {
+  display: grid;
+  grid-template-columns: 96px repeat(4, minmax(0, 1fr));
+}
+
+.chart-table-head {
+  background: rgba(251, 191, 36, 0.16);
+}
+
+.chart-table-row:nth-child(even) {
+  background: rgba(255, 247, 237, 0.48);
+}
+
+.chart-table-cell {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 11px 10px;
+  border-right: 1px solid #f3e1bf;
+  border-bottom: 1px solid #f3e1bf;
+  font-size: 13px;
+  line-height: 1.55;
+  color: #374151;
+  word-break: break-word;
+}
+
+:deep(.chart-cell-rich) {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  text-align: center;
+}
+
+:deep(.wx-text) {
+  font-weight: 700;
+  line-height: 1.15;
+}
+
+:deep(.wx-text--lg) {
+  font-size: 19px;
+}
+
+:deep(.wx-text--xl) {
+  font-size: 24px;
+}
+
+:deep(.wx-text--god) {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+:deep(.cell-stack) {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+:deep(.cell-stack-item) {
+  display: block;
+}
+
+:deep(.cell-tags) {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+:deep(.cell-tag) {
+  display: inline-flex;
+  align-self: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(194, 65, 12, 0.08);
+  color: #9a3412;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.chart-table-head .chart-table-cell {
+  font-weight: 700;
+  color: #7c2d12;
+}
+
+.chart-table-cell--label {
+  font-weight: 700;
+  color: #9a3412;
+  background: rgba(255, 255, 255, 0.7);
+}
+
+.chart-table-cell--head {
+  text-align: center;
+}
+
+.chart-table-head .chart-table-cell:last-child,
+.chart-table-row .chart-table-cell:last-child {
+  border-right: none;
+}
+
+.chart-table-row:last-child .chart-table-cell {
+  border-bottom: none;
+}
+
+.fortune-board {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.fortune-composite {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(340px, 0.9fr);
+  gap: 16px;
+}
+
+.fortune-chart-panel,
+.fortune-track-panel {
+  border-radius: 18px;
+  border: 1px solid rgba(245, 158, 11, 0.18);
+  background: linear-gradient(180deg, #fffdf8, #fff);
+  box-shadow: 0 10px 24px rgba(245, 158, 11, 0.06);
+}
+
+.fortune-chart-panel {
+  overflow: hidden;
+}
+
+.fortune-chart-table {
+  display: flex;
+  flex-direction: column;
+}
+
+.fortune-chart-head,
+.fortune-chart-row {
+  display: grid;
+  grid-template-columns: 84px repeat(6, minmax(0, 1fr));
+}
+
+.fortune-chart-head {
+  background: rgba(251, 191, 36, 0.16);
+}
+
+.fortune-chart-row:nth-child(even) {
+  background: rgba(255, 247, 237, 0.48);
+}
+
+.fortune-chart-label,
+.fortune-chart-cell {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 56px;
+  padding: 10px 8px;
+  border-right: 1px solid #f3e1bf;
+  border-bottom: 1px solid #f3e1bf;
+  text-align: center;
+}
+
+.fortune-chart-label {
+  font-weight: 700;
+  color: #9a3412;
+  background: rgba(255, 255, 255, 0.7);
+}
+
+.fortune-chart-head .fortune-chart-label,
+.fortune-chart-head span:not(.fortune-chart-label) {
+  color: #7c2d12;
+  font-weight: 700;
+}
+
+.fortune-chart-head span:not(.fortune-chart-label) {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 50px;
+  padding: 10px 8px;
+  border-right: 1px solid #f3e1bf;
+  border-bottom: 1px solid #f3e1bf;
+}
+
+.fortune-chart-head span:last-child,
+.fortune-chart-row span:last-child {
+  border-right: none;
+}
+
+.fortune-chart-row:last-child .fortune-chart-label,
+.fortune-chart-row:last-child .fortune-chart-cell {
+  border-bottom: none;
+}
+
+.fortune-track-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px;
+}
+
+.fortune-track-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.fortune-track-title {
+  font-size: 14px;
+  font-weight: 700;
+  color: #7c2d12;
+}
+
+.fortune-track-strip {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding-bottom: 4px;
+}
+
+.fortune-track-card {
+  min-width: 72px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 8px 6px;
+  border-radius: 14px;
+  border: 1px solid rgba(245, 158, 11, 0.16);
+  background: #fff;
+  color: #6b7280;
+  text-align: center;
+  appearance: none;
+  cursor: pointer;
+}
+
+.fortune-track-card strong {
+  font-size: 21px;
+  line-height: 1;
+  color: #111827;
+}
+
+.fortune-track-card--active {
+  border-color: rgba(194, 65, 12, 0.28);
+  background: linear-gradient(180deg, #fff7ed, #fff);
+  box-shadow: 0 8px 18px rgba(194, 65, 12, 0.08);
+}
+
+.fortune-track-meta {
+  font-size: 11px;
+  color: #9a3412;
+}
+
+.fortune-track-sub {
+  font-size: 10px;
+  line-height: 1.2;
+  color: #9a3412;
+}
+
+.fortune-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.fortune-summary-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 118px;
+  padding: 16px 18px;
+  border-radius: 18px;
+  background: linear-gradient(180deg, #fffdf8, #fff7ed);
+  border: 1px solid rgba(245, 158, 11, 0.2);
+  box-shadow: 0 10px 24px rgba(245, 158, 11, 0.08);
+}
+
+.fortune-summary-label {
+  font-size: 12px;
+  color: #9a3412;
+  font-weight: 600;
+}
+
+.fortune-summary-card strong {
+  font-size: 24px;
+  line-height: 1.2;
+  color: #111827;
+  letter-spacing: 0.02em;
+}
+
+.fortune-summary-card small {
+  color: #6b7280;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.fortune-section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  border-radius: 18px;
+  background: #fffdfa;
+  border: 1px solid #f3e1bf;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8);
+}
+
+.fortune-section-title {
+  font-size: 14px;
+  font-weight: 700;
+  color: #7c2d12;
+  letter-spacing: 0.02em;
+}
+
+.fortune-table {
+  display: flex;
+  flex-direction: column;
+  border-radius: 16px;
+  overflow: hidden;
+  border: 1px solid rgba(245, 158, 11, 0.16);
+  background: #fff;
+}
+
+.fortune-table-head,
+.fortune-table-row {
+  display: grid;
+  grid-template-columns: 1.15fr 1fr 1fr;
+}
+
+.fortune-table-head {
+  background: rgba(251, 191, 36, 0.16);
+}
+
+.fortune-table-row:nth-child(even) {
+  background: rgba(255, 247, 237, 0.45);
+}
+
+.fortune-table-head span,
+.fortune-table-row span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 46px;
+  padding: 11px 10px;
+  border-right: 1px solid #f3e1bf;
+  border-bottom: 1px solid #f3e1bf;
+  text-align: center;
+  font-size: 13px;
+  color: #374151;
+}
+
+.fortune-table-head span {
+  font-weight: 700;
+  color: #7c2d12;
+}
+
+.fortune-ganzhi {
+  font-weight: 700;
+  font-size: 18px !important;
+  color: #111827 !important;
+}
+
+.fortune-table-head span:last-child,
+.fortune-table-row span:last-child {
+  border-right: none;
+}
+
+.fortune-table-row:last-child span {
+  border-bottom: none;
+}
+
+.fortune-table--compact .fortune-table-head,
+.fortune-table--compact .fortune-table-row {
+  grid-template-columns: 1fr 1fr;
+}
+
+.fortune-side {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.fortune-side-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px 18px;
+  border-radius: 18px;
+  background: linear-gradient(180deg, #ffffff, #fff8ec);
+  border: 1px solid rgba(245, 158, 11, 0.18);
+  box-shadow: 0 10px 24px rgba(245, 158, 11, 0.08);
+}
+
+.fortune-side-card--note {
+  background: linear-gradient(180deg, #fffaf2, #fffdf8);
+}
+
+.fortune-side-label {
+  font-size: 12px;
+  font-weight: 700;
+  color: #9a3412;
+  letter-spacing: 0.04em;
+}
+
+.fortune-side-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 10px;
+}
+
+.fortune-side-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.78);
+  border: 1px solid rgba(245, 158, 11, 0.12);
+}
+
+.fortune-side-item span {
+  font-size: 13px;
+  color: #6b7280;
+}
+
+.fortune-side-item strong {
+  font-size: 24px;
+  line-height: 1;
+}
+
+.fortune-side-card p {
+  margin: 0;
+  color: #6b7280;
+  font-size: 13px;
+  line-height: 1.75;
+}
+
+.radar-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  height: auto;
+  margin-top: 12px;
+  padding: 12px;
+  border-radius: 16px;
+  background: linear-gradient(180deg, #fff, #fffaf2);
+  border: 1px solid #f3e1bf;
+}
+
+.radar-head {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.radar-head strong {
+  color: #111827;
+  font-size: 14px;
+}
+
+.radar-head span {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.radar-chart {
+  width: 100%;
+  max-width: 220px;
+  height: 168px;
+  align-self: center;
+}
+
+.radar-grid {
+  fill: rgba(251, 191, 36, 0.08);
+  stroke: rgba(217, 119, 6, 0.16);
+  stroke-width: 1;
+}
+
+.radar-axis {
+  stroke: rgba(148, 163, 184, 0.5);
+  stroke-width: 1;
+}
+
+.radar-area {
+  fill: rgba(249, 115, 22, 0.22);
+  stroke: #f97316;
+  stroke-width: 2;
+}
+
+.radar-label {
+  font-size: 12px;
+  fill: #92400e;
+  font-weight: 700;
+}
+
+.radar-legend {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 12px;
+}
+
+.radar-legend-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: #475569;
+}
+
+.radar-legend-item strong {
+  margin-left: auto;
+  color: #111827;
+}
+
+.radar-legend-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 999px;
+  flex-shrink: 0;
 }
 
 .chart-header {
@@ -2048,7 +3502,15 @@ onMounted(() => {
     grid-template-columns: 1fr;
   }
 
+  .chart-layout {
+    grid-template-columns: 1fr;
+  }
+
   .pillars {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .compact-pillars {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
@@ -2065,6 +3527,30 @@ onMounted(() => {
     font-size: 22px;
   }
 
+  .chart-toolbar,
+  .chart-toolbar-actions {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .fortune-summary-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .fortune-composite {
+    grid-template-columns: 1fr;
+  }
+
+  .fortune-chart-panel,
+  .fortune-track-panel {
+    overflow: hidden;
+  }
+
+  .chart-table-head,
+  .chart-table-row {
+    grid-template-columns: 84px repeat(4, minmax(0, 1fr));
+  }
+
   .inline-grid--two,
   .inline-grid--three,
   .wide-radio-group {
@@ -2073,6 +3559,42 @@ onMounted(() => {
 
   .bubble {
     max-width: 90%;
+  }
+
+  .radar-legend {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 560px) {
+  .compact-pillars {
+    grid-template-columns: 1fr;
+  }
+
+  .chart-table {
+    overflow-x: auto;
+  }
+
+  .chart-table-head,
+  .chart-table-row {
+    min-width: 560px;
+  }
+
+  .fortune-section {
+    overflow-x: auto;
+  }
+
+  .fortune-table {
+    min-width: 420px;
+  }
+
+  .fortune-chart-panel {
+    overflow-x: auto;
+  }
+
+  .fortune-chart-head,
+  .fortune-chart-row {
+    min-width: 680px;
   }
 }
 </style>

@@ -51,6 +51,7 @@ export const testEmailConfig = (data) => http.post('/email/test', data)
 export const getLogs = (params) => http.get('/logs', { params })
 export const getLogStats = () => http.get('/logs/stats')
 export const getLogsByType = (type, params) => http.get(`/logs/${type}`, { params })
+export const getXuanxueLogDetail = (id) => http.get(`/logs/xuanxue/history/${id}`)
 
 export const getMembers = (params) => http.get('/members', { params })
 export const createMember = (data) => http.post('/members', data)

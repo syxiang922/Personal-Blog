@@ -8,6 +8,7 @@ const adminChildren = [
   { path: 'menus', name: 'AdminMenus', component: () => import('../admin/views/Menus.vue'), meta: { permission: 'menu' } },
   { path: 'members', name: 'AdminMembers', component: () => import('../admin/views/Members.vue'), meta: { permission: 'member' } },
   { path: 'logs', name: 'AdminLogs', component: () => import('../admin/views/Logs.vue'), meta: { permission: 'log' } },
+  { path: 'logs/xuanxue/:id', name: 'AdminXuanxueLogDetail', component: () => import('../admin/views/XuanxueLogDetail.vue'), meta: { permission: 'log' } },
   { path: 'logs/:type', name: 'AdminLogsByType', component: () => import('../admin/views/Logs.vue'), meta: { permission: 'log' } },
   { path: 'config', name: 'AdminConfig', component: () => import('../admin/views/Config.vue'), meta: { permission: 'config' } },
   { path: 'email-config', name: 'AdminEmailConfig', component: () => import('../admin/views/EmailConfig.vue'), meta: { permission: 'config' } },
@@ -19,8 +20,8 @@ const adminChildren = [
   { path: 'ziwei', name: 'AdminZiwei', component: () => import('../views/ziwei/Index.vue'), meta: { permission: 'ziwei' } },
   { path: 'ai-models', name: 'AdminAIModels', component: () => import('../admin/views/AIModels.vue'), meta: { permission: 'ai_model' } },
   { path: 'skills', name: 'AdminSkills', component: () => import('../admin/views/Skills.vue'), meta: { permission: 'skill' } },
-  { path: 'card-keys', name: 'AdminCardKeys', component: () => import('../admin/views/CardKeys.vue'), meta: { permission: 'card_key' } },
-  { path: 'card-keys/used', name: 'AdminCardKeysUsed', component: () => import('../admin/views/CardKeysUsed.vue'), meta: { permission: 'card_key' } },
+  { path: 'card-keys', name: 'AdminCardKeys', component: () => import('../admin/views/CardKeys.vue'), meta: { permission: 'card_key_unused' } },
+  { path: 'card-keys/used', name: 'AdminCardKeysUsed', component: () => import('../admin/views/CardKeysUsed.vue'), meta: { permission: 'card_key_used' } },
   { path: 'profile', name: 'AdminProfile', component: () => import('../admin/views/Profile.vue') },
   { path: 'change-password', name: 'AdminChangePassword', component: () => import('../admin/views/ChangePassword.vue') },
   { path: 'my-quota', name: 'AdminMyQuota', component: () => import('../admin/views/MyQuota.vue') },
@@ -69,9 +70,10 @@ const getFirstAllowedAdminPath = permissions => {
 router.beforeEach((to, from, next) => {
   const token = localStorage.getItem('token')
   const user = JSON.parse(localStorage.getItem('user') || 'null')
-  const permissions = user?.role?.name === 'super_admin'
-    ? ['dashboard', 'article', 'api', 'comment', 'menu', 'member', 'log', 'config', 'account', 'role', 'xuanxue', 'bazi', 'meihua', 'liuyao', 'ziwei', 'ai_model', 'skill', 'card_key']
-    : (user?.permissions || [])
+  const basePermissions = user?.permissions || []
+  const permissions = basePermissions.includes('card_key')
+    ? Array.from(new Set([...basePermissions, 'card_key_unused', 'card_key_used']))
+    : basePermissions
 
   if (to.matched.some(route => route.meta.requiresAuth) && !token) {
     return next('/login')
@@ -91,7 +93,7 @@ router.beforeEach((to, from, next) => {
       .map(route => route.meta?.permission)
       .find(Boolean)
 
-    if (requiredPermission && !permissions.includes(requiredPermission) && user?.role?.name !== 'super_admin') {
+    if (requiredPermission && !permissions.includes(requiredPermission)) {
       return next(getFirstAllowedAdminPath(permissions))
     }
   }

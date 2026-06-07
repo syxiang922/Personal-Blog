@@ -26,7 +26,7 @@
               </span>
               <template #dropdown>
                 <el-dropdown-menu>
-                  <el-dropdown-item v-if="user.role?.name === 'super_admin' || user.role === 'admin' || user.permissions?.length > 0" command="admin">
+                  <el-dropdown-item v-if="user.permissions?.length > 0" command="admin">
                     <el-icon><Setting /></el-icon>后台管理
                   </el-dropdown-item>
                   <el-dropdown-item command="logout" divided>
@@ -54,7 +54,7 @@
           <a v-if="isExternal(menu.path)" :href="menu.path" target="_blank" rel="noopener" class="mobile-menu-link">{{ menu.name }}</a>
           <router-link v-else :to="menu.path" class="mobile-menu-link" @click="menuOpen = false">{{ menu.name }}</router-link>
         </template>
-        <router-link v-if="user && (user.role?.name === 'super_admin' || user.role === 'admin' || user.permissions?.length > 0)" to="/admin" class="mobile-menu-link" @click="menuOpen = false">
+        <router-link v-if="user && user.permissions?.length > 0" to="/admin" class="mobile-menu-link" @click="menuOpen = false">
           后台管理
         </router-link>
       </nav>
