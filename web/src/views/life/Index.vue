@@ -362,6 +362,7 @@
 import { ref, computed, reactive, nextTick, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Loading, Minus, Plus, Refresh } from '@element-plus/icons-vue'
+import { showQuotaDialog as openQuotaShopDialog } from '../../utils/quotaDialog'
 
 const CARD_SHOP_URL = 'https://www.kufaka.com/shop/U94VUKO5'
 
@@ -379,12 +380,12 @@ const showQuotaDialog = (msg) => {
 }
 
 const showError = (msg, fallback) => {
-  if (/额度|429|上限/.test(msg)) showQuotaDialog(msg)
+  if (/额度|429|上限/.test(msg)) openQuotaShopDialog(msg)
   else ElMessage.error(msg || fallback)
 }
 
 const showWarning = (msg, fallback) => {
-  if (/额度|429|上限/.test(msg)) showQuotaDialog(msg)
+  if (/额度|429|上限/.test(msg)) openQuotaShopDialog(msg)
   else ElMessage.warning(msg || fallback)
 }
 import {

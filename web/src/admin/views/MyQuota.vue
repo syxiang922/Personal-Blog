@@ -6,12 +6,13 @@
         <div class="quota-card chart-quota">
           <div class="quota-icon">&#9788;</div>
           <div class="quota-info">
-            <div class="quota-label">排盘额度</div>
+            <div class="quota-label">排盘总额度</div>
             <div class="quota-value">
               <span class="quota-used">{{ quota.chartUsed }}</span>
               <span class="quota-sep">/</span>
               <span class="quota-limit">{{ quota.chartLimit || '∞' }}</span>
             </div>
+            <div class="quota-hint">累计已使用 {{ quota.chartUsed }} 次</div>
             <el-progress
               v-if="quota.chartLimit > 0"
               :percentage="quota.chartLimit ? Math.min(100, Math.round(quota.chartUsed / quota.chartLimit * 100)) : 0"
@@ -25,12 +26,13 @@
         <div class="quota-card followup-quota">
           <div class="quota-icon">&#9733;</div>
           <div class="quota-info">
-            <div class="quota-label">追问额度</div>
+            <div class="quota-label">追问总额度</div>
             <div class="quota-value">
               <span class="quota-used">{{ quota.followupUsed }}</span>
               <span class="quota-sep">/</span>
               <span class="quota-limit">{{ quota.followupLimit || '∞' }}</span>
             </div>
+            <div class="quota-hint">累计已使用 {{ quota.followupUsed }} 次</div>
             <el-progress
               v-if="quota.followupLimit > 0"
               :percentage="quota.followupLimit ? Math.min(100, Math.round(quota.followupUsed / quota.followupLimit * 100)) : 0"
@@ -147,6 +149,11 @@ onMounted(loadData)
   font-weight: 400;
 }
 .quota-limit { color: #64748b; }
+.quota-hint {
+  margin-top: 8px;
+  font-size: 12px;
+  color: #94a3b8;
+}
 .redeem-row {
   display: flex;
   align-items: center;

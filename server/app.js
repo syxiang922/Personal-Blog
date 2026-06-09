@@ -65,6 +65,9 @@ app.use((err, req, res, next) => {
     try {
       await sequelize.query('ALTER TABLE api_logs DROP FOREIGN KEY api_logs_ibfk_1');
     } catch {}
+    try {
+      await sequelize.query('ALTER TABLE api_logs DROP FOREIGN KEY api_logs_ibfk_2');
+    } catch {}
 
 console.log('数据库同步完成');
 

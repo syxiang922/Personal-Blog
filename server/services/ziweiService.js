@@ -308,6 +308,9 @@ exports.ziweiCalculate = async (req, res) => {
     const mingGongStars = gongData[0].stars;
     const interpretation = buildInterpretation(mingGongStars, { wuxing: wx, ju }, gender);
 
+    const mainStar = mingGongStars.find(s => ZIWEI_XI.concat(TIANFU_XI).some(x => x.name === s.name));
+    const mainStarName = mainStar ? mainStar.name : '无主星';
+
     const result = {
       name, gender,
       solar: { year: solarYear, month: solarMonth, day: solarDay, hour: parseInt(hour), minute: parseInt(minute) },
@@ -327,6 +330,39 @@ exports.ziweiCalculate = async (req, res) => {
       region, longitude, latitude,
     };
 
+    // 保存历史记录
+    let historyId = null;
+    try {
+      const history = await db.ZiweiHistory.create({
+        user_id: req.user.id,
+        name: name || null,
+        gender,
+        birth_type: birthType,
+        birth_year: parseInt(year),
+        birth_month: parseInt(month),
+        birth_day: parseInt(day),
+        birth_hour: parseInt(hour),
+        birth_minute: parseInt(minute),
+        longitude: parseFloat(longitude),
+        latitude: parseFloat(latitude),
+        region: region || null,
+        year_ganzhi: result.yearGanZhi,
+        ming_gong: result.mingGong.zhi,
+        shen_gong: result.shenGong.zhi,
+        wuxing_ju: result.wuxingJu.label,
+        main_star: mainStarName,
+        gong_data: JSON.stringify(gongData),
+        daxian: JSON.stringify(daxian),
+        sihua: JSON.stringify(sihua),
+        interpretation: JSON.stringify(interpretation),
+      });
+      historyId = history.id;
+    } catch (saveErr) {
+      console.error('紫微历史保存失败:', saveErr.message);
+    }
+
+    result.historyId = historyId;
+
     await recordUsage(req, 'chart', `紫微排盘: ${name || '匿名'}`);
     await log('xuanxue', `紫微斗数计算: ${name || '匿名'}, ${year}/${month}/${day}`, { req });
 
@@ -334,5 +370,154 @@ exports.ziweiCalculate = async (req, res) => {
   } catch (e) {
     console.error(e);
     res.json({ code: 500, msg: '计算失败: ' + e.message });
+  }
+};
+
+// --- 历史记录 CRUD ---
+
+function parseAiSession(value) {
+  if (!value) return null;
+  try {
+    return JSON.parse(value);
+  } catch {
+    return null;
+  }
+}
+
+function normalizeAiSession(session) {
+  if (!session || typeof session !== 'object') return null;
+  return {
+    gongData: session.gongData && typeof session.gongData === 'object' ? session.gongData : {},
+    daxian: Array.isArray(session.daxian) ? session.daxian : [],
+    sihua: session.sihua && typeof session.sihua === 'object' ? session.sihua : {},
+    interpretation: session.interpretation && typeof session.interpretation === 'object' ? session.interpretation : {},
+    displayMessages: Array.isArray(session.displayMessages)
+      ? session.displayMessages
+        .filter(item => item && typeof item === 'object' && (item.role === 'user' || item.role === 'assistant'))
+        .map(item => ({
+          role: item.role,
+          content: typeof item.content === 'string' ? item.content : '',
+        }))
+        .slice(0, 100)
+      : [],
+  };
+}
+
+exports.getZiweiHistory = async (req, res) => {
+  try {
+    const { page = 1, pageSize = 20 } = req.query;
+    const where = { deleted_at: null };
+    if (req.user) where.user_id = req.user.id;
+    const { count, rows } = await db.ZiweiHistory.findAndCountAll({
+      where,
+      order: [['created_at', 'DESC']],
+      offset: (parseInt(page) - 1) * parseInt(pageSize),
+      limit: parseInt(pageSize),
+    });
+    const list = rows.map(r => {
+      const session = parseAiSession(r.ai_session);
+      const userMessages = session?.displayMessages?.filter(item => item.role === 'user') || [];
+      const assistantMessages = session?.displayMessages?.filter(item => item.role === 'assistant') || [];
+      return {
+        id: r.id,
+        name: r.name,
+        gender: r.gender,
+        birthDate: `${r.birth_year}-${String(r.birth_month).padStart(2, '0')}-${String(r.birth_day).padStart(2, '0')}`,
+        yearGanzhi: r.year_ganzhi,
+        mingGong: r.ming_gong,
+        mainStar: r.main_star,
+        wuxingJu: r.wuxing_ju,
+        createdAt: r.created_at,
+        latestQuestion: userMessages.slice(-1)[0]?.content || '',
+        latestAnswer: assistantMessages.slice(-1)[0]?.content || '',
+        messageCount: session?.displayMessages?.length || 0,
+      };
+    });
+    res.json({ code: 200, data: { list, total: count, page: parseInt(page), pageSize: parseInt(pageSize) } });
+  } catch (e) {
+    console.error(e);
+    res.json({ code: 500, msg: e.message });
+  }
+};
+
+exports.getZiweiHistoryDetail = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const history = await db.ZiweiHistory.findOne({
+      where: { id, user_id: req.user.id, deleted_at: null },
+    });
+    if (!history) return res.json({ code: 404, msg: '记录不存在' });
+
+    const gongData = parseAiSession(history.gong_data) || [];
+    const daxian = parseAiSession(history.daxian) || [];
+    const sihua = parseAiSession(history.sihua) || {};
+    const interpretation = parseAiSession(history.interpretation) || {};
+
+    res.json({
+      code: 200,
+      data: {
+        id: history.id,
+        name: history.name,
+        gender: history.gender,
+        birthType: history.birth_type,
+        birth: {
+          year: history.birth_year,
+          month: history.birth_month,
+          day: history.birth_day,
+          hour: history.birth_hour,
+          minute: history.birth_minute,
+        },
+        longitude: history.longitude,
+        latitude: history.latitude,
+        region: history.region,
+        yearGanzhi: history.year_ganzhi,
+        mingGong: { zhi: history.ming_gong, name: '命宫' },
+        shenGong: { zhi: history.shen_gong, name: '身宫' },
+        wuxingJu: { label: history.wuxing_ju },
+        mainStar: history.main_star,
+        gongData,
+        daxian,
+        sihua,
+        interpretation,
+        aiSession: parseAiSession(history.ai_session),
+        createdAt: history.created_at,
+      },
+    });
+  } catch (e) {
+    console.error(e);
+    res.json({ code: 500, msg: e.message });
+  }
+};
+
+exports.saveZiweiSession = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const history = await db.ZiweiHistory.findOne({
+      where: { id, user_id: req.user.id, deleted_at: null },
+    });
+    if (!history) return res.json({ code: 404, msg: '记录不存在' });
+    const session = normalizeAiSession(req.body?.session);
+    if (!session) return res.json({ code: 400, msg: '会话数据无效' });
+    await history.update({ ai_session: JSON.stringify(session) });
+    res.json({ code: 200, msg: '保存成功' });
+  } catch (e) {
+    console.error(e);
+    res.json({ code: 500, msg: e.message });
+  }
+};
+
+exports.deleteZiweiHistory = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const history = await db.ZiweiHistory.findOne({
+      where: { id, user_id: req.user.id, deleted_at: null },
+    });
+    if (!history) return res.json({ code: 404, msg: '记录不存在' });
+    await history.update({ deleted_at: new Date() });
+    await log('xuanxue', `删除紫微记录ID:${id}`, { req });
+    res.json({ code: 200, msg: '删除成功' });
+  } catch (e) {
+    console.error(e);
+    res.json({ code: 500, msg: e.message });
   }
 };

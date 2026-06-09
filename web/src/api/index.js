@@ -73,12 +73,26 @@ export const resetPassword = (id) => http.put(`/accounts/reset-password/${id}`)
 
 export const calculateBazi = (data) => http.post('/xuanxue/bazi/calculate', data)
 export const structureBazi = (sourceData) => http.post('/xuanxue/bazi/structure', { sourceData })
+export const inferShichen = (data) => http.post('/xuanxue/bazi/infer-shichen', data)
 export const getBaziHistory = (params) => http.get('/xuanxue/bazi/history', { params })
 export const getBaziHistoryDetail = (id) => http.get(`/xuanxue/bazi/history/${id}`)
 export const saveBaziSession = (id, session) => http.put(`/xuanxue/bazi/history/${id}/session`, { session })
 export const deleteBaziHistory = (id) => http.delete(`/xuanxue/bazi/history/${id}`)
 
 export const calculateZiwei = (data) => http.post('/xuanxue/ziwei/calculate', data)
+export const getZiweiHistory = (params) => http.get('/xuanxue/ziwei/history', { params })
+export const getZiweiHistoryDetail = (id) => http.get(`/xuanxue/ziwei/history/${id}`)
+export const saveZiweiSession = (id, session) => http.put(`/xuanxue/ziwei/history/${id}/session`, { session })
+export const deleteZiweiHistory = (id) => http.delete(`/xuanxue/ziwei/history/${id}`)
+
+export const searchCities = (params) => http.get('/xuanxue/cities', { params })
+
+export const uploadFengshuiImage = (formData) => http.post('/xuanxue/fengshui/upload', formData, { headers: { 'Content-Type': 'multipart/form-data' } })
+export const analyzeFengshui = (data) => http.post('/xuanxue/fengshui/analyze', data)
+export const fengshuiFollowup = (id, data) => http.post(`/xuanxue/fengshui/followup/${id}`, data)
+export const getFengshuiHistory = (params) => http.get('/xuanxue/fengshui/history', { params })
+export const getFengshuiHistoryDetail = (id) => http.get(`/xuanxue/fengshui/history/${id}`)
+export const deleteFengshuiHistory = (id) => http.delete(`/xuanxue/fengshui/history/${id}`)
 
 export const getAiModels = () => http.get('/ai/models')
 export const createAiModel = (data) => http.post('/ai/models', data)

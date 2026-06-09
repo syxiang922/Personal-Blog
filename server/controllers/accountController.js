@@ -42,6 +42,8 @@ exports.list = async (req, res) => {
       const quota = await getQuotaSnapshot(row.id, row);
       return {
         ...row.toJSON(),
+        xuanxue_chart_used_total: quota.chartUsed,
+        xuanxue_followup_used_total: quota.followupUsed,
         xuanxue_chart_used_today: quota.chartUsed,
         xuanxue_followup_used_today: quota.followupUsed,
       };
@@ -67,6 +69,8 @@ exports.detail = async (req, res) => {
       code: 200,
       data: {
         ...user.toJSON(),
+        xuanxue_chart_used_total: quota.chartUsed,
+        xuanxue_followup_used_total: quota.followupUsed,
         xuanxue_chart_used_today: quota.chartUsed,
         xuanxue_followup_used_today: quota.followupUsed,
       },

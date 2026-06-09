@@ -1,8 +1,6 @@
-const { Op } = require('sequelize');
 const db = require('../models');
 const { log } = require('./logService');
-
-const XUANXUE_CONTEXTS = ['bazi', 'bazi_interpretation', 'ziwei', 'meihua', 'liuyao'];
+const { getContextMeta, resolveContextKey } = require('./xuanxueAiContext');
 const USAGE_TYPE_MAP = {
   chart: 'xuanxue_chart',
   followup: 'xuanxue_followup',
@@ -80,7 +78,8 @@ async function recordUsage(req, type, detail) {
 }
 
 function isXuanxueContext(contextType) {
-  return XUANXUE_CONTEXTS.includes(contextType);
+  if (!contextType) return false;
+  return !!getContextMeta(resolveContextKey(contextType));
 }
 
 module.exports = {

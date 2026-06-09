@@ -1,5 +1,377 @@
 <template>
   <div class="bazi-page">
+    <section class="mobile-bazi-shell">
+      <div class="mobile-bazi-capsule">
+        <div class="mobile-bazi-capsule__track">
+          <div class="mobile-bazi-capsule__slider" :style="capsuleSliderStyle"></div>
+        </div>
+        <button :class="['mobile-bazi-capsule__btn', { 'mobile-bazi-capsule__btn--active': mobileBaziTab === 'create' }]" @click="mobileBaziTab = 'create'">新建命盘</button>
+        <button :class="['mobile-bazi-capsule__btn', { 'mobile-bazi-capsule__btn--active': mobileBaziTab === 'history' }]" @click="mobileBaziTab = 'history'">历史排盘</button>
+        <button :class="['mobile-bazi-capsule__btn', { 'mobile-bazi-capsule__btn--active': mobileBaziTab === 'analysis' }]" @click="mobileBaziTab = 'analysis'">八字解析</button>
+      </div>
+    </section>
+    <!-- 移动端：按标签切换显示 -->
+    <div v-if="isMobileViewport" class="mobile-tab-content">
+      <!-- 新建命盘 -->
+      <div v-if="mobileBaziTab === 'create'" class="mobile-create-inline">
+        <div class="mobile-create-hero">
+          <h2>命盘推演</h2>
+          <p>输入生辰信息，探析八字命理，洞悉人生轨迹与运势变化。</p>
+        </div>
+        <section class="mobile-create-card">
+          <div class="mobile-create-card__title">
+            <span class="mobile-create-card__bar"></span>
+            <strong>排盘信息</strong>
+          </div>
+          <div class="mobile-create-field">
+            <label>姓名</label>
+            <el-input v-model="form.name" class="mobile-name-input" placeholder="输入姓名（选填）" />
+          </div>
+          <div class="mobile-create-field">
+            <label>出生日期</label>
+            <div class="mobile-date-picker" @click="mobileDatePickerVisible = true">
+              <span class="mobile-date-picker__value">{{ mobileDateDisplayText }}</span>
+              <svg class="mobile-date-picker__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
+            </div>
+          </div>
+          <div class="mobile-create-grid">
+            <div class="mobile-create-field">
+              <label>出生时辰</label>
+              <div class="mobile-date-picker" @click="mobileHourPickerVisible = true">
+                <span class="mobile-date-picker__value">{{ form.hour === -1 ? '时辰未知' : hourLabels[form.hour] }}</span>
+                <svg class="mobile-date-picker__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>
+              </div>
+            </div>
+            <div class="mobile-create-field">
+              <label>历法</label>
+              <div class="mobile-date-picker" @click="mobileBirthTypePickerVisible = true">
+                <span class="mobile-date-picker__value">{{ form.birthType === 'lunar' ? '阴历' : '阳历' }}</span>
+                <svg class="mobile-date-picker__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+              </div>
+            </div>
+          </div>
+          <!-- 时辰未知提示 -->
+          <div v-if="form.hour === -1" class="mobile-shichen-unknown">
+            <div class="mobile-shichen-unknown__text">时辰未知可能影响排盘准确性</div>
+            <div class="mobile-shichen-unknown__actions">
+              <button type="button" class="mobile-shichen-unknown__btn mobile-shichen-unknown__btn--primary" @click="startShichenInference">开始反推</button>
+              <button type="button" class="mobile-shichen-unknown__btn mobile-shichen-unknown__btn--skip" @click="form.hour = 12">跳过，也不清楚</button>
+            </div>
+          </div>
+          <div class="mobile-create-field">
+            <label>出生城市</label>
+            <el-select v-model="form.region" filterable remote :remote-method="searchCityOptions" :loading="citySearchLoading" placeholder="选择出生城市" clearable @change="onCitySelected">
+              <el-option v-for="c in cityOptions" :key="c.label" :label="c.label" :value="c.label" />
+            </el-select>
+          </div>
+          <div class="mobile-create-field">
+            <label>性别</label>
+            <div class="mobile-gender-toggle">
+              <button type="button" :class="['mobile-gender-button', { 'mobile-gender-button--active': form.gender === '男' }]" @click="form.gender = '男'">
+                <span>♂</span> 男
+              </button>
+              <button type="button" :class="['mobile-gender-button', { 'mobile-gender-button--active': form.gender === '女' }]" @click="form.gender = '女'">
+                <span>♀</span> 女
+              </button>
+            </div>
+          </div>
+          <div class="mobile-create-field">
+            <label>解读风格</label>
+            <div class="style-switch style-switch--form">
+              <button :class="['style-switch__btn', { 'style-switch__btn--active': interpretingStyle === 'plain' }]" @click="setInterpretingStyle('plain')">大白话</button>
+              <button :class="['style-switch__btn', { 'style-switch__btn--active': interpretingStyle === 'traditional' }]" @click="setInterpretingStyle('traditional')">传统命理</button>
+            </div>
+          </div>
+        </section>
+        <button type="button" class="mobile-submit-button" :disabled="submitting" @click="handleAnalyzeStream">
+          <span>◔</span>
+          {{ submitting ? '排盘中...' : '开始排盘' }}
+        </button>
+      </div>
+
+      <!-- 历史排盘 -->
+      <div v-else-if="mobileBaziTab === 'history'" class="mobile-history-inline">
+        <div v-if="historyList.length" class="history-list">
+          <button
+            v-for="item in historyList"
+            :key="item.id"
+            :class="['history-item', { 'history-item--active': analysisSession?.historyId === item.id }]"
+            @click="loadHistorySession(item)"
+          >
+            <span class="history-delete" @click.stop.prevent="removeHistoryItem(item)">×</span>
+            <div class="history-top">
+              <span class="history-name">{{ item.name || '未命名' }}<span :class="['history-gender', item.gender === '男' ? 'history-gender--qian' : 'history-gender--kun']">{{ item.gender === '男' ? '乾造' : '坤造' }}</span></span>
+            </div>
+            <div class="history-bazi">{{ item.bazi }}</div>
+            <div v-if="item.latestQuestion" class="history-preview">最近提问：{{ item.latestQuestion }}</div>
+            <div class="history-meta">
+              <span>{{ item.messageCount || 0 }} 条消息</span>
+              <span>{{ formatDate(item.createdAt) }}</span>
+            </div>
+          </button>
+        </div>
+        <div v-else class="history-empty">
+          <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="1.5" width="40" height="40"><circle cx="24" cy="24" r="18"/><path d="M24 14v12l6 4"/></svg>
+          <span>暂无历史排盘</span>
+        </div>
+      </div>
+
+      <!-- 八字解析 -->
+      <div v-else class="mobile-analysis-inline">
+        <div v-if="analysisSession" class="result-stack">
+          <div class="chart-card chart-card--enhanced">
+            <div class="chart-toolbar">
+              <div class="chart-header-main">
+                <span class="chart-badge">命盘</span>
+                <div class="chart-overview">
+                  <strong>{{ analysisSession.name || '未命名命盘' }}</strong>
+                  <span>{{ formatBaziGender(analysisSession.gender) }} · {{ analysisSession.birthText || '-' }}</span>
+                </div>
+              </div>
+              <div class="chart-toolbar-actions">
+                <span class="chart-time">{{ analysisSession.createdAt ? formatDate(analysisSession.createdAt) : '' }}</span>
+                <el-button text class="chart-toggle" @click="chartExpanded = !chartExpanded">
+                  {{ chartExpanded ? '收起命盘' : '展开命盘' }}
+                </el-button>
+              </div>
+            </div>
+
+            <div class="chart-mode-switch">
+              <button :class="['chart-mode-pill', { 'chart-mode-pill--active': chartMode === 'original' }]" @click="chartMode = 'original'">原局命盘</button>
+              <button :class="['chart-mode-pill', { 'chart-mode-pill--active': chartMode === 'fortune' }]" @click="chartMode = 'fortune'">流年命盘</button>
+            </div>
+
+            <div :class="['chart-layout', { 'chart-layout--fortune': chartMode === 'fortune' }]">
+              <div :class="['chart-left', { 'chart-left--fortune': chartMode === 'fortune' }]">
+                <div v-if="chartMode === 'original' && !chartExpanded" class="compact-chart-table">
+                  <div class="compact-chart-head">
+                    <span v-for="item in pillarItems" :key="item.key">{{ item.label }}</span>
+                  </div>
+                  <div class="compact-chart-row">
+                    <span v-for="item in pillarItems" :key="`${item.key}-stem`" :style="{ color: wxColor(getPillarStem(item.key)) }">
+                      {{ getPillarStem(item.key) }}
+                    </span>
+                  </div>
+                  <div class="compact-chart-row">
+                    <span v-for="item in pillarItems" :key="`${item.key}-branch`" :style="{ color: wxColor(getPillarBranch(item.key)) }">
+                      {{ getPillarBranch(item.key) }}
+                    </span>
+                  </div>
+                </div>
+
+                <div v-else-if="chartMode === 'original'" class="chart-table">
+                  <div class="chart-table-head">
+                    <span class="chart-table-cell chart-table-cell--label">{{ chartHeaderLabel }}</span>
+                    <span v-for="item in pillarItems" :key="item.key" class="chart-table-cell chart-table-cell--head">{{ item.label }}</span>
+                  </div>
+                  <div v-for="row in cleanChartRows" :key="row.label" class="chart-table-row">
+                    <span class="chart-table-cell chart-table-cell--label">{{ row.label }}</span>
+                    <span v-for="(value, index) in row.values" :key="`${row.label}-${index}`" class="chart-table-cell">
+                      <span class="chart-cell-rich" v-html="formatChartCell(row, value)"></span>
+                    </span>
+                  </div>
+                </div>
+
+                <div v-else class="fortune-board">
+                  <div class="fortune-composite">
+                    <div class="fortune-chart-panel">
+                      <div class="fortune-chart-table">
+                        <div class="fortune-chart-head">
+                          <span class="fortune-chart-label">日期</span>
+                          <span v-for="column in fortuneColumns" :key="column.key">{{ column.label }}</span>
+                        </div>
+                        <div v-for="row in fortuneChartRows" :key="row.label" class="fortune-chart-row">
+                          <span class="fortune-chart-label">{{ row.label }}</span>
+                          <span v-for="(value, index) in row.values" :key="`${row.label}-${index}`" class="fortune-chart-cell">
+                            <span class="chart-cell-rich" v-html="formatFortuneCell(row, value)"></span>
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div class="fortune-track-panel">
+                      <div class="fortune-track-section">
+                        <div class="fortune-track-title">大运</div>
+                        <div class="fortune-track-strip">
+                          <button
+                            v-for="(item, index) in visibleDaYun"
+                            :key="`dayun-${index}`"
+                            type="button"
+                            :class="['fortune-track-card', { 'fortune-track-card--active': selectedDaYun && item.ganZhi === selectedDaYun.ganZhi && Number(item.startYear) === Number(selectedDaYun.startYear) }]"
+                            @click="selectDaYun(item)"
+                          >
+                            <span class="fortune-track-meta">{{ item.startYear }}年</span>
+                            <strong :style="{ color: wxColor(item.gan) }">{{ item.gan }}</strong>
+                            <strong :style="{ color: wxColor(item.zhi) }">{{ item.zhi }}</strong>
+                            <span>{{ item.startAge }}岁</span>
+                          </button>
+                        </div>
+                      </div>
+
+                      <div class="fortune-track-section">
+                        <div class="fortune-track-title">流年</div>
+                        <div class="fortune-track-strip">
+                          <button
+                            v-for="(item, index) in visibleLiuNian"
+                            :key="`liunian-${index}`"
+                            type="button"
+                            :class="['fortune-track-card', { 'fortune-track-card--active': Number(item.year) === Number(selectedLiuNian?.year) }]"
+                            @click="selectLiuNian(item)"
+                          >
+                            <span class="fortune-track-meta">{{ item.year }}</span>
+                            <strong :style="{ color: wxColor(item.gan) }">{{ item.gan }}</strong>
+                            <strong :style="{ color: wxColor(item.zhi) }">{{ item.zhi }}</strong>
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div v-if="chartMode === 'original'" class="chart-right">
+                <div class="meta-col">
+                  <div class="meta-chip">
+                    <span class="meta-chip-label">格局</span>
+                    <span class="meta-chip-value">{{ analysisSession.patternType || analysisSession.pattern || '-' }}</span>
+                  </div>
+                  <div class="meta-chip">
+                    <span class="meta-chip-label">旺衰</span>
+                    <span class="meta-chip-value">{{ analysisSession.strongWeakType || analysisSession.pattern || '-' }}</span>
+                  </div>
+                  <div class="meta-chip">
+                    <span class="meta-chip-label">用神</span>
+                    <span class="meta-chip-value" :style="{ color: godColor(analysisSession.usefulGod) }">{{ analysisSession.usefulGod || '-' }}</span>
+                  </div>
+                  <div class="meta-chip">
+                    <span class="meta-chip-label">忌神</span>
+                    <span class="meta-chip-value" :style="{ color: godColor(analysisSession.avoidGod) }">{{ analysisSession.avoidGod || '-' }}</span>
+                  </div>
+                </div>
+
+                <div v-if="chartMode === 'original' && chartExpanded" class="radar-card">
+                  <div class="radar-head">
+                    <strong>五行能量雷达图</strong>
+                    <span>按当前命盘五行占比展示</span>
+                  </div>
+                  <svg class="radar-chart" viewBox="0 0 220 200">
+                    <polygon v-for="(polygon, index) in radarGridPolygons" :key="index" :points="polygon" class="radar-grid" />
+                    <line v-for="axis in radarAxes" :key="axis.key" x1="110" y1="96" :x2="axis.linePoint.x" :y2="axis.linePoint.y" class="radar-axis" />
+                    <polygon :points="radarDataPoints" class="radar-area" />
+                    <circle
+                      v-for="item in wuxingOrder"
+                      :key="`${item.key}-point`"
+                      :cx="polarPoint((360 / wuxingOrder.length) * wuxingOrder.findIndex(axis => axis.key === item.key), 66 * Math.max(0, Math.min(Number(wuxingPercentMap[item.key] || 0), 100)) / 100).x"
+                      :cy="polarPoint((360 / wuxingOrder.length) * wuxingOrder.findIndex(axis => axis.key === item.key), 66 * Math.max(0, Math.min(Number(wuxingPercentMap[item.key] || 0), 100)) / 100).y"
+                      :fill="item.color"
+                      r="3.5"
+                    />
+                    <text
+                      v-for="axis in radarAxes"
+                      :key="`${axis.key}-label`"
+                      :x="axis.labelPoint.x"
+                      :y="axis.labelPoint.y"
+                      text-anchor="middle"
+                      dominant-baseline="middle"
+                      class="radar-label"
+                    >
+                      {{ axis.key }}
+                    </text>
+                  </svg>
+                  <div class="radar-legend">
+                    <div v-for="item in wuxingOrder" :key="item.key" class="radar-legend-item">
+                      <span class="radar-legend-dot" :style="{ background: item.color }"></span>
+                      <span>{{ item.key }}</span>
+                      <strong>{{ wuxingPercentMap[item.key] ?? 0 }}%</strong>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div v-if="analysisSession.wuxingSummary?.length" class="summary-tags">
+              <el-tag v-for="(item, index) in analysisSession.wuxingSummary" :key="index" round type="warning" effect="plain" size="small">
+                {{ item }}
+              </el-tag>
+            </div>
+          </div>
+
+          <div class="message-card">
+            <div class="message-head">
+              <div class="message-head-left">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" width="18" height="18"><path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z"/></svg>
+                <strong>命理对话</strong>
+              </div>
+              <span class="message-time">{{ analysisSession.createdAt ? formatDate(analysisSession.createdAt) : '' }}</span>
+            </div>
+
+            <div v-if="isAnalyzing" class="analysis-progress">
+              <div class="progress-head">
+                <div class="progress-icon">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v4m0 12v4m-7.071-15.071l2.828 2.828m8.486 8.486l2.828 2.828M2 12h4m12 0h4M4.929 19.071l2.828-2.828m8.486-8.486l2.828-2.828"/></svg>
+                </div>
+                <div class="progress-info">
+                  <strong>{{ analysisProgressLabel }}</strong>
+                  <span>{{ analyzingPercent }}%</span>
+                </div>
+              </div>
+              <el-progress :percentage="analyzingPercent" :stroke-width="6" :show-text="false" color="#f97316" />
+            </div>
+
+            <div class="messages">
+              <div
+                v-for="(message, index) in visibleMessages"
+                :key="index"
+                :class="['message', message.role === 'user' ? 'message-user' : 'message-assistant']"
+              >
+                <div :class="['avatar', message.role === 'user' ? 'avatar--user' : 'avatar--ai']">
+                  <template v-if="message.role === 'user'">问</template>
+                  <template v-else>
+                    <img src="/ai-avatar.jpg" alt="AI" class="avatar-img" />
+                  </template>
+                </div>
+                <div class="bubble">
+                  <div v-if="message.loading" class="loading-dots">
+                    <span></span><span></span><span></span>
+                  </div>
+                  <div v-else class="message-body" v-html="renderMarkdown(message.content)"></div>
+                </div>
+              </div>
+            </div>
+
+            <div class="composer">
+              <el-input
+                v-model="followupText"
+                type="textarea"
+                :rows="3"
+                resize="none"
+                :disabled="!canSendFollowup"
+                placeholder="继续追问，比如：这个八字未来两年的财运重点是什么？"
+                @keydown="handleComposerKeydownStream"
+              />
+              <div class="composer-actions">
+                <span class="tip">{{ canSendFollowup ? 'Enter 发送，Shift + Enter 换行' : '请先等待首轮命理解读完成后再继续追问' }}</span>
+                <el-button type="primary" :loading="sending" :disabled="!canSendFollowup" @click="sendFollowupStream">
+                  <svg viewBox="0 0 20 20" fill="currentColor" width="16" height="16"><path d="M10.894 2.553a1 1 0 00-1.788 0l-7 14a1 1 0 001.169 1.409l5-1.429A1 1 0 009 15.571V11a1 1 0 112 0v4.571a1 1 0 00.725.962l5 1.428a1 1 0 001.17-1.408l-7-14z"/></svg>
+                  继续追问
+                </el-button>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div v-else class="empty-card">
+          <div class="empty-icon">
+            <svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="32" cy="32" r="28" stroke-dasharray="4 3"/><path d="M32 16v32M16 32h32" stroke-width="2"/><circle cx="32" cy="32" r="6" fill="currentColor" opacity="0.15"/></svg>
+          </div>
+          <div class="empty-title">还没有命理结果</div>
+          <p>点击下方按钮创建命盘，或从"历史排盘"中选择已有记录。</p>
+          <button class="empty-action-btn" @click="mobileBaziTab = 'create'">新建命盘</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- PC端：原有布局 -->
+    <div v-else>
     <section class="page-hero">
       <div class="hero-body">
         <div class="hero-icon">
@@ -11,7 +383,7 @@
           <p>录入出生信息生成命盘，即可在同一会话内持续追问，所有解读始终围绕同一份命盘。</p>
         </div>
       </div>
-      <el-button type="primary" round @click="formVisible = true" class="hero-btn">
+      <el-button type="primary" round @click="openCreateEntry" class="hero-btn">
         <svg viewBox="0 0 20 20" fill="currentColor" width="14" height="14"><path d="M10 3a1 1 0 011 1v5h5a1 1 0 110 2h-5v5a1 1 0 11-2 0v-5H4a1 1 0 110-2h5V4a1 1 0 011-1z"/></svg>
         新建排盘解析
       </el-button>
@@ -122,7 +494,6 @@
                             <span class="fortune-track-meta">{{ item.year }}</span>
                             <strong :style="{ color: wxColor(item.gan) }">{{ item.gan }}</strong>
                             <strong :style="{ color: wxColor(item.zhi) }">{{ item.zhi }}</strong>
-                            <span class="fortune-track-sub" v-if="getXiaoYunForYear(item.year)">小运 {{ getXiaoYunForYear(item.year).ganZhi }}</span>
                           </button>
                         </div>
                       </div>
@@ -183,11 +554,11 @@
                 <div class="meta-col">
                   <div class="meta-chip">
                     <span class="meta-chip-label">格局</span>
-                    <span class="meta-chip-value">{{ analysisSession.pattern || '-' }}</span>
+                    <span class="meta-chip-value">{{ analysisSession.patternType || analysisSession.pattern || '-' }}</span>
                   </div>
                   <div class="meta-chip">
-                    <span class="meta-chip-label">日主</span>
-                    <span class="meta-chip-value" :style="{ color: wxColor(analysisSession.dayMaster) }">{{ analysisSession.dayMaster || '-' }}</span>
+                    <span class="meta-chip-label">旺衰</span>
+                    <span class="meta-chip-value">{{ analysisSession.strongWeakType || analysisSession.pattern || '-' }}</span>
                   </div>
                   <div class="meta-chip">
                     <span class="meta-chip-label">用神</span>
@@ -301,12 +672,12 @@
 
               <div class="meta-col">
                 <div class="meta-chip">
-                  <span class="meta-chip-label">日主</span>
-                  <span class="meta-chip-value" :style="{ color: wxColor(analysisSession.dayMaster) }">{{ analysisSession.dayMaster || '-' }}</span>
+                  <span class="meta-chip-label">旺衰</span>
+                  <span class="meta-chip-value">{{ analysisSession.strongWeakType || analysisSession.pattern || '-' }}</span>
                 </div>
                 <div class="meta-chip">
                   <span class="meta-chip-label">格局</span>
-                  <span class="meta-chip-value">{{ analysisSession.pattern || '-' }}</span>
+                  <span class="meta-chip-value">{{ analysisSession.patternType || analysisSession.pattern || '-' }}</span>
                 </div>
                 <div class="meta-chip">
                   <span class="meta-chip-label">用神</span>
@@ -395,7 +766,8 @@
             <svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="32" cy="32" r="28" stroke-dasharray="4 3"/><path d="M32 16v32M16 32h32" stroke-width="2"/><circle cx="32" cy="32" r="6" fill="currentColor" opacity="0.15"/></svg>
           </div>
           <div class="empty-title">还没有命理结果</div>
-          <p>可以点击上方“新建排盘解析”生成新的命盘，也可以从右侧“历史排盘”中选择已有记录继续查看。</p>
+          <p>点击下方按钮创建命盘，或从右侧"历史排盘"中选择已有记录。</p>
+          <button class="empty-action-btn" @click="openCreateEntry">新建排盘解析</button>
         </div>
       </section>
 
@@ -442,14 +814,176 @@
         </div>
       </section>
     </div>
+    </div><!-- end PC v-else -->
+
+    <MobileXuanxueTabBar />
+
+    <!-- 移动端日期选择器弹窗（全局） -->
+    <Teleport to="body">
+      <Transition name="picker-fade">
+        <div v-if="mobileDatePickerVisible" class="mobile-picker-overlay" @click.self="mobileDatePickerVisible = false">
+          <div class="mobile-picker-sheet">
+            <div class="mobile-picker-header">
+              <button class="mobile-picker-header__btn" @click="mobileDatePickerVisible = false">取消</button>
+              <strong class="mobile-picker-header__title">选择出生日期</strong>
+              <button class="mobile-picker-header__btn mobile-picker-header__btn--confirm" @click="confirmDatePicker">确定</button>
+            </div>
+            <div class="mobile-picker-body">
+              <div class="mobile-picker-column" ref="pickerYearRef" @scroll="onPickerScroll('year')">
+                <div class="mobile-picker-column__pad"></div>
+                <div
+                  v-for="year in pickerYearRange"
+                  :key="'y' + year"
+                  :class="['mobile-picker-column__item', { 'mobile-picker-column__item--active': pickerTempYear === year }]"
+                  @click="pickerTempYear = year; scrollToActive('year')"
+                >{{ year }}年</div>
+                <div class="mobile-picker-column__pad"></div>
+              </div>
+              <div class="mobile-picker-column" ref="pickerMonthRef" @scroll="onPickerScroll('month')">
+                <div class="mobile-picker-column__pad"></div>
+                <div
+                  v-for="month in 12"
+                  :key="'m' + month"
+                  :class="['mobile-picker-column__item', { 'mobile-picker-column__item--active': pickerTempMonth === month }]"
+                  @click="pickerTempMonth = month; scrollToActive('month')"
+                >{{ form.birthType === 'lunar' ? lunarMonthLabels[month - 1] : month + '月' }}</div>
+                <div class="mobile-picker-column__pad"></div>
+              </div>
+              <div class="mobile-picker-column" ref="pickerDayRef" @scroll="onPickerScroll('day')">
+                <div class="mobile-picker-column__pad"></div>
+                <div
+                  v-for="day in pickerMaxDay"
+                  :key="'d' + day"
+                  :class="['mobile-picker-column__item', { 'mobile-picker-column__item--active': pickerTempDay === day }]"
+                  @click="pickerTempDay = day; scrollToActive('day')"
+                >{{ form.birthType === 'lunar' ? lunarDayLabels[day - 1] : day + '日' }}</div>
+                <div class="mobile-picker-column__pad"></div>
+              </div>
+              <div class="mobile-picker-indicator"></div>
+            </div>
+          </div>
+        </div>
+      </Transition>
+    </Teleport>
+
+    <!-- 时辰反推对话框 -->
+    <el-dialog v-model="shichenInferVisible" title="时辰反推" :width="isMobileViewport ? '100%' : '520px'" :fullscreen="isMobileViewport" class="shichen-infer-dialog">
+      <div v-if="!shichenInferResult" class="shichen-infer-content">
+        <p class="shichen-infer-desc">请回忆您人生中的重要事件，事件越多，反推越准确。</p>
+        <div v-if="shichenInferEvents.length" class="shichen-infer-events">
+          <div v-for="(evt, idx) in shichenInferEvents" :key="idx" class="shichen-infer-event-item">
+            <span class="shichen-infer-event-year">{{ evt.year }}年</span>
+            <span class="shichen-infer-event-desc">{{ evt.description }}</span>
+            <button class="shichen-infer-event-remove" @click="removeInferEvent(idx)">×</button>
+          </div>
+        </div>
+        <div class="shichen-infer-add">
+          <el-input-number v-model="shichenInferNewEvent.year" :min="1900" :max="2100" :step="1" size="default" style="width:120px" />
+          <el-input v-model="shichenInferNewEvent.description" placeholder="事件描述（如：换工作）" @keyup.enter="addInferEvent" style="flex:1" />
+          <el-button @click="addInferEvent" :disabled="!shichenInferNewEvent.description">添加</el-button>
+        </div>
+        <el-button type="primary" :loading="shichenInferLoading" @click="submitInferShichen" style="width:100%;margin-top:16px">
+          {{ shichenInferLoading ? '反推中...' : '开始反推' }}
+        </el-button>
+      </div>
+      <div v-else class="shichen-infer-result">
+        <p class="shichen-infer-desc">根据您提供的 {{ shichenInferEvents.length }} 个事件，最可能的时辰是：</p>
+        <div v-for="(c, idx) in shichenInferResult.candidates" :key="idx" class="shichen-infer-candidate" :class="{ 'shichen-infer-candidate--top': idx === 0 }">
+          <div class="shichen-infer-candidate__header">
+            <span class="shichen-infer-candidate__name">{{ c.shichen }}（{{ c.timeRange }}）</span>
+            <span class="shichen-infer-candidate__score">匹配度 {{ c.score }}%</span>
+          </div>
+          <div class="shichen-infer-candidate__bar"><div class="shichen-infer-candidate__bar-fill" :style="{ width: c.score + '%' }"></div></div>
+          <p class="shichen-infer-candidate__reason">{{ c.reason }}</p>
+          <el-button v-if="idx === 0" type="primary" size="small" @click="selectInferredShichen(c.shichenIdx)" style="margin-top:8px">使用此时辰排盘</el-button>
+        </div>
+        <p v-if="shichenInferResult.analysis" class="shichen-infer-analysis">{{ shichenInferResult.analysis }}</p>
+      </div>
+    </el-dialog>
+
+    <!-- 移动端时辰选择器弹窗 -->
+    <Teleport to="body">
+      <Transition name="picker-fade">
+        <div v-if="mobileHourPickerVisible" class="mobile-picker-overlay" @click.self="mobileHourPickerVisible = false">
+          <div class="mobile-picker-sheet">
+            <div class="mobile-picker-header">
+              <button class="mobile-picker-header__btn" @click="mobileHourPickerVisible = false">取消</button>
+              <strong class="mobile-picker-header__title">选择出生时辰</strong>
+              <button class="mobile-picker-header__btn mobile-picker-header__btn--confirm" @click="confirmHourPicker">确定</button>
+            </div>
+            <div class="mobile-picker-body" style="justify-content: center;">
+              <div class="mobile-picker-column mobile-picker-column--single" ref="pickerHourRef" @scroll="onHourPickerScroll">
+                <div class="mobile-picker-column__pad"></div>
+                <div
+                  :class="['mobile-picker-column__item', { 'mobile-picker-column__item--active': pickerTempHour === -1 }]"
+                  @click="pickerTempHour = -1"
+                  style="color: #d97706;"
+                >
+                  <span class="hour-label">未知</span>
+                  <span class="hour-desc">时辰未知</span>
+                </div>
+                <div
+                  v-for="h in 24"
+                  :key="'h' + (h - 1)"
+                  :class="['mobile-picker-column__item', { 'mobile-picker-column__item--active': pickerTempHour === h - 1 }]"
+                  @click="pickerTempHour = h - 1; scrollToHourActive()"
+                >
+                  <span class="hour-label">{{ String(h - 1).padStart(2, '0') }}时</span>
+                  <span class="hour-desc">{{ hourDescs[h - 1] }}</span>
+                </div>
+                <div class="mobile-picker-column__pad"></div>
+              </div>
+              <div class="mobile-picker-indicator"></div>
+            </div>
+          </div>
+        </div>
+      </Transition>
+    </Teleport>
+
+    <!-- 移动端历法选择器弹窗 -->
+    <Teleport to="body">
+      <Transition name="picker-fade">
+        <div v-if="mobileBirthTypePickerVisible" class="mobile-picker-overlay" @click.self="mobileBirthTypePickerVisible = false">
+          <div class="mobile-picker-sheet">
+            <div class="mobile-picker-header">
+              <button class="mobile-picker-header__btn" @click="mobileBirthTypePickerVisible = false">取消</button>
+              <strong class="mobile-picker-header__title">选择历法</strong>
+              <button class="mobile-picker-header__btn mobile-picker-header__btn--confirm" @click="confirmBirthTypePicker">确定</button>
+            </div>
+            <div class="mobile-picker-body" style="justify-content: center;">
+              <div class="mobile-picker-column mobile-picker-column--single" ref="pickerBirthTypeRef">
+                <div class="mobile-picker-column__pad"></div>
+                <div
+                  :class="['mobile-picker-column__item', { 'mobile-picker-column__item--active': pickerTempBirthType === 'solar' }]"
+                  @click="pickerTempBirthType = 'solar'"
+                >
+                  <span class="hour-label">阳历</span>
+                  <span class="hour-desc">公历/新历</span>
+                </div>
+                <div
+                  :class="['mobile-picker-column__item', { 'mobile-picker-column__item--active': pickerTempBirthType === 'lunar' }]"
+                  @click="pickerTempBirthType = 'lunar'"
+                >
+                  <span class="hour-label">阴历</span>
+                  <span class="hour-desc">农历/旧历</span>
+                </div>
+                <div class="mobile-picker-column__pad"></div>
+              </div>
+              <div class="mobile-picker-indicator"></div>
+            </div>
+          </div>
+        </div>
+      </Transition>
+    </Teleport>
 
     <el-dialog
       v-model="formVisible"
-      width="680px"
+      :width="isMobileViewport ? '100%' : '680px'"
+      :show-close="!isMobileViewport"
       destroy-on-close
       class="bazi-form-dialog"
     >
-      <template #header>
+      <template #header v-if="!isMobileViewport">
         <div class="dialog-header">
           <div class="dialog-header-icon">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="10"/><path d="M12 3a15 15 0 0 1 0 20M12 3a15 15 0 0 0 0 20M2 12h20"/></svg>
@@ -461,7 +995,88 @@
         </div>
       </template>
 
-      <el-form :model="form" label-width="80px" class="bazi-form">
+      <div v-if="isMobileViewport" class="mobile-create-sheet">
+        <button type="button" class="mobile-create-close" @click="formVisible = false">×</button>
+
+        <div class="mobile-create-hero">
+          <h2>命盘推演</h2>
+          <p>输入生辰信息，探析八字命理，洞悉人生轨迹与运势变化。</p>
+        </div>
+
+        <section class="mobile-create-card">
+          <div class="mobile-create-card__title">
+            <span class="mobile-create-card__bar"></span>
+            <strong>排盘信息</strong>
+          </div>
+
+          <div class="mobile-create-field">
+            <label>姓名</label>
+            <el-input v-model="form.name" class="mobile-name-input" placeholder="输入姓名（选填）" />
+          </div>
+
+          <div class="mobile-create-field">
+            <label>出生日期</label>
+            <div class="mobile-date-picker" @click="mobileDatePickerVisible = true">
+              <span class="mobile-date-picker__value">{{ mobileDateDisplayText }}</span>
+              <svg class="mobile-date-picker__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
+            </div>
+          </div>
+
+          <div class="mobile-create-grid">
+            <div class="mobile-create-field">
+              <label>出生时辰</label>
+              <div class="mobile-date-picker" @click="mobileHourPickerVisible = true">
+                <span class="mobile-date-picker__value">{{ hourLabels[form.hour] }}</span>
+                <svg class="mobile-date-picker__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>
+              </div>
+            </div>
+            <div class="mobile-create-field">
+              <label>历法</label>
+              <div class="mobile-date-picker" @click="mobileBirthTypePickerVisible = true">
+                <span class="mobile-date-picker__value">{{ form.birthType === 'lunar' ? '阴历' : '阳历' }}</span>
+                <svg class="mobile-date-picker__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+              </div>
+            </div>
+          </div>
+
+          <div class="mobile-create-field">
+            <label>性别</label>
+            <div class="mobile-gender-toggle">
+              <button
+                type="button"
+                :class="['mobile-gender-button', { 'mobile-gender-button--active': form.gender === '男' }]"
+                @click="form.gender = '男'"
+              >
+                <span>♂</span>
+                男
+              </button>
+              <button
+                type="button"
+                :class="['mobile-gender-button', { 'mobile-gender-button--active': form.gender === '女' }]"
+                @click="form.gender = '女'"
+              >
+                <span>♀</span>
+                女
+              </button>
+            </div>
+          </div>
+
+          <div class="mobile-create-field">
+            <label>解读风格</label>
+            <div class="style-switch style-switch--form">
+              <button :class="['style-switch__btn', { 'style-switch__btn--active': interpretingStyle === 'plain' }]" @click="setInterpretingStyle('plain')">大白话</button>
+              <button :class="['style-switch__btn', { 'style-switch__btn--active': interpretingStyle === 'traditional' }]" @click="setInterpretingStyle('traditional')">传统命理</button>
+            </div>
+          </div>
+
+          <button type="button" class="mobile-submit-button" :disabled="submitting" @click="handleAnalyzeStream">
+            <span>◔</span>
+            {{ submitting ? '排盘中...' : '开始排盘' }}
+          </button>
+        </section>
+      </div>
+
+      <el-form v-else :model="form" label-width="80px" class="bazi-form desktop-create-form">
         <div class="form-card">
           <div class="form-card-head">
             <div class="form-card-dot form-card-dot--blue"></div>
@@ -524,6 +1139,7 @@
           <div class="inline-grid inline-grid--two">
             <el-form-item label="时">
               <el-select v-model="form.hour">
+                <el-option label="时辰未知" :value="-1" />
                 <el-option
                   v-for="hour in 24"
                   :key="hour - 1"
@@ -534,7 +1150,7 @@
             </el-form-item>
 
             <el-form-item label="分">
-              <el-select v-model="form.minute">
+              <el-select v-model="form.minute" :disabled="form.hour === -1">
                 <el-option
                   v-for="minute in 60"
                   :key="minute - 1"
@@ -544,21 +1160,83 @@
               </el-select>
             </el-form-item>
           </div>
+
+          <!-- 时辰未知提示 -->
+          <div v-if="form.hour === -1" class="shichen-unknown-card">
+            <div class="shichen-unknown-card__icon">⏰</div>
+            <div class="shichen-unknown-card__text">时辰未知？准确的时辰对八字排盘非常重要。</div>
+            <div class="shichen-unknown-card__actions">
+              <el-button type="primary" size="small" @click="startShichenInference">开始反推</el-button>
+              <el-button size="small" @click="form.hour = 12">跳过</el-button>
+            </div>
+          </div>
+
+          <el-form-item label="出生城市">
+            <el-select v-model="form.region" filterable remote :remote-method="searchCityOptions" :loading="citySearchLoading" placeholder="选择出生城市（用于真太阳时）" clearable @change="onCitySelected">
+              <el-option v-for="c in cityOptions" :key="c.label" :label="c.label" :value="c.label" />
+            </el-select>
+          </el-form-item>
+        </div>
+
+        <div class="form-card">
+          <div class="form-card-head">
+            <div class="form-card-dot form-card-dot--purple"></div>
+            <strong>解读风格</strong>
+            <span>选择命理分析的输出方式</span>
+          </div>
+
+          <el-form-item label="风格">
+            <div class="style-switch style-switch--form">
+              <button :class="['style-switch__btn', { 'style-switch__btn--active': interpretingStyle === 'plain' }]" @click="setInterpretingStyle('plain')">大白话</button>
+              <button :class="['style-switch__btn', { 'style-switch__btn--active': interpretingStyle === 'traditional' }]" @click="setInterpretingStyle('traditional')">传统命理</button>
+            </div>
+            <div class="form-tip">{{ interpretingStyle === 'plain' ? '用日常语言解读，不用命理术语' : '使用标准命理术语，专业严谨分析' }}</div>
+          </el-form-item>
         </div>
       </el-form>
 
-      <template #footer>
+      <template #footer v-if="!isMobileViewport">
         <el-button @click="formVisible = false">取消</el-button>
         <el-button type="primary" :loading="submitting" @click="handleAnalyzeStream">生成命理解读</el-button>
       </template>
 </el-dialog>
+
+    <!-- 移动端删除确认弹窗 -->
+    <Teleport to="body">
+      <Transition name="mobile-confirm">
+        <div v-if="mobileConfirmState.visible" class="mobile-confirm-overlay" @click="mobileConfirmCancel">
+          <div class="mobile-confirm-sheet" @click.stop>
+            <div class="mobile-confirm-sheet__handle"></div>
+            <div class="mobile-confirm-icon">
+              <svg viewBox="0 0 48 48" fill="none" width="48" height="48">
+                <circle cx="24" cy="24" r="22" stroke="#ef4444" stroke-width="2"/>
+                <path d="M24 14v12M24 30v2" stroke="#ef4444" stroke-width="3" stroke-linecap="round"/>
+              </svg>
+            </div>
+            <h3 class="mobile-confirm-title">{{ mobileConfirmState.title }}</h3>
+            <p class="mobile-confirm-desc">{{ mobileConfirmState.desc }}</p>
+            <div class="mobile-confirm-actions">
+              <button class="mobile-confirm-btn mobile-confirm-btn--cancel" @click="mobileConfirmCancel">我再想想</button>
+              <button class="mobile-confirm-btn mobile-confirm-btn--danger" @click="mobileConfirmOk">确认删除</button>
+            </div>
+          </div>
+        </div>
+      </Transition>
+    </Teleport>
   </div>
 </template>
 
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { computed, nextTick, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { calculateBazi, structureBazi, deleteBaziHistory, getBaziHistory, getBaziHistoryDetail, saveBaziSession } from '../../api'
+import { showQuotaDialog as openQuotaShopDialog } from '../../utils/quotaDialog'
+import { calculateBazi, structureBazi, deleteBaziHistory, getBaziHistory, getBaziHistoryDetail, saveBaziSession, searchCities, inferShichen } from '../../api'
+import MobileXuanxueTabBar from '../../components/MobileXuanxueTabBar.vue'
+
+defineOptions({ name: 'AdminBazi' })
+
+const MOBILE_BAZI_DRAFT_KEY = 'mobile-bazi-create-draft'
 
 const GAN_COLOR_MAP = { 甲: '#16a34a', 乙: '#16a34a', 丙: '#dc2626', 丁: '#dc2626', 戊: '#78350f', 己: '#78350f', 庚: '#ca8a04', 辛: '#ca8a04', 壬: '#2563eb', 癸: '#2563eb' }
 const ZHI_COLOR_MAP = { 子: '#2563eb', 丑: '#78350f', 寅: '#16a34a', 卯: '#16a34a', 辰: '#78350f', 巳: '#dc2626', 午: '#dc2626', 未: '#78350f', 申: '#ca8a04', 酉: '#ca8a04', 戌: '#78350f', 亥: '#2563eb' }
@@ -587,6 +1265,8 @@ const CHART_WUXING_COLOR_MAP = {
   '\u706b': '#dc2626',
   '\u571f': '#78350f',
 }
+
+const router = useRouter()
 
 const showQuotaDialog = (msg) => {
   ElMessageBox.alert(
@@ -650,9 +1330,29 @@ const selectedDaYunStartYear = ref(null)
 const selectedLiuNianYear = ref(null)
 const chartHeaderLabel = '\u547d\u76d8'
 const followupText = ref('')
+const interpretingStyle = ref(localStorage.getItem('bazi-interpre-style') || 'plain')
+const setInterpretingStyle = (val) => {
+  interpretingStyle.value = val
+  localStorage.setItem('bazi-interpre-style', val)
+}
 const analyzingStage = ref('')
 const streamCompleted = ref(false)
 const analyzingPercentValue = ref(0)
+const isMobileViewport = ref(false)
+const mobileBaziTab = ref('analysis')
+
+// 移动端删除确认弹窗状态
+const mobileConfirmState = ref({
+  visible: false,
+  title: '',
+  desc: '',
+  mode: 'single',   // 'single' | 'clear'
+  item: null,       // single 模式下待删除的条目
+})
+const capsuleSliderStyle = computed(() => {
+  const idx = mobileBaziTab.value === 'create' ? 0 : mobileBaziTab.value === 'history' ? 1 : 2
+  return { transform: `translateX(${idx * 100}%)` }
+})
 let analyzingTimer = null
 
 const now = new Date()
@@ -667,6 +1367,9 @@ const form = ref({
   hour: now.getHours(),
   minute: 0,
   isLeapMonth: false,
+  region: '',
+  longitude: 120,
+  latitude: 30,
 })
 
 const yearOptions = computed(() => {
@@ -695,6 +1398,289 @@ const dayOptions = computed(() => {
     label: form.value.birthType === 'lunar' ? lunarDayLabels[index] : `${index + 1}日`,
   }))
 })
+
+const mobileDateDisplayText = computed(() => {
+  const y = form.value.year
+  const m = form.value.month
+  const d = form.value.day
+  if (form.value.birthType === 'lunar') {
+    return `${y}年${lunarMonthLabels[m - 1] || m + '月'}${lunarDayLabels[d - 1] || d + '日'}`
+  }
+  return `${y}年${m}月${d}日`
+})
+
+const mobileBirthDate = computed({
+  get() {
+    const year = String(form.value.year).padStart(4, '0')
+    const month = String(form.value.month).padStart(2, '0')
+    const day = String(form.value.day).padStart(2, '0')
+    return `${year}-${month}-${day}`
+  },
+  set(value) {
+    if (!value) return
+    const [year, month, day] = value.split('-').map(item => Number(item))
+    if ([year, month, day].every(item => Number.isFinite(item))) {
+      form.value.year = year
+      form.value.month = month
+      form.value.day = day
+    }
+  },
+})
+
+// 移动端日期滚轮选择器
+const mobileDatePickerVisible = ref(false)
+const pickerTempYear = ref(form.value.year)
+const pickerTempMonth = ref(form.value.month)
+const pickerTempDay = ref(form.value.day)
+const pickerYearRef = ref(null)
+const pickerMonthRef = ref(null)
+const pickerDayRef = ref(null)
+
+const pickerYearRange = computed(() => {
+  const years = []
+  for (let y = 1940; y <= 2100; y++) years.push(y)
+  return years
+})
+
+const pickerMaxDay = computed(() => {
+  const y = pickerTempYear.value
+  const m = pickerTempMonth.value
+  return new Date(y, m, 0).getDate()
+})
+
+const PICKER_ITEM_HEIGHT = 44
+
+const scrollToActive = (type) => {
+  let refEl, idx
+  if (type === 'year') { refEl = pickerYearRef.value; idx = pickerYearRange.value.indexOf(pickerTempYear.value) }
+  else if (type === 'month') { refEl = pickerMonthRef.value; idx = pickerTempMonth.value - 1 }
+  else { refEl = pickerDayRef.value; idx = pickerTempDay.value - 1 }
+  if (refEl && idx >= 0) {
+    refEl.scrollTo({ top: idx * PICKER_ITEM_HEIGHT, behavior: 'smooth' })
+  }
+}
+
+const onPickerScroll = (type) => {
+  let refEl, setter
+  if (type === 'year') { refEl = pickerYearRef.value; setter = v => pickerTempYear.value = pickerYearRange.value[v] }
+  else if (type === 'month') { refEl = pickerMonthRef.value; setter = v => pickerTempMonth.value = v + 1 }
+  else { refEl = pickerDayRef.value; setter = v => pickerTempDay.value = v + 1 }
+  if (!refEl) return
+  const idx = Math.round(refEl.scrollTop / PICKER_ITEM_HEIGHT)
+  if (idx >= 0) setter(idx)
+}
+
+const confirmDatePicker = () => {
+  form.value.year = pickerTempYear.value
+  form.value.month = pickerTempMonth.value
+  form.value.day = Math.min(pickerTempDay.value, pickerMaxDay.value)
+  mobileDatePickerVisible.value = false
+}
+
+// 打开时初始化临时值并滚动到当前选中
+watch(mobileDatePickerVisible, (visible) => {
+  if (visible) {
+    pickerTempYear.value = form.value.year
+    pickerTempMonth.value = form.value.month
+    pickerTempDay.value = form.value.day
+    nextTick(() => {
+      scrollToActive('year')
+      scrollToActive('month')
+      scrollToActive('day')
+    })
+  }
+})
+
+// 移动端时辰滚轮选择器
+const hourLabels = Array.from({ length: 24 }, (_, i) => `${String(i).padStart(2, '0')}时`)
+const hourDescs = [
+  '子时 · 早子', '丑时', '丑时', '寅时', '寅时', '卯时',
+  '卯时', '辰时', '辰时', '巳时', '巳时', '午时',
+  '午时', '未时', '未时', '申时', '申时', '酉时',
+  '酉时', '戌时', '戌时', '亥时', '亥时', '子时 · 夜子',
+]
+const mobileHourPickerVisible = ref(false)
+const pickerTempHour = ref(form.value.hour)
+const pickerHourRef = ref(null)
+
+// --- 历法选择器 ---
+const mobileBirthTypePickerVisible = ref(false)
+const pickerTempBirthType = ref(form.value.birthType)
+const pickerBirthTypeRef = ref(null)
+
+watch(mobileBirthTypePickerVisible, (visible) => {
+  if (visible) {
+    pickerTempBirthType.value = form.value.birthType
+  }
+})
+
+const confirmBirthTypePicker = () => {
+  form.value.birthType = pickerTempBirthType.value
+  mobileBirthTypePickerVisible.value = false
+}
+
+// --- 城市搜索（真太阳时） ---
+const cityOptions = ref([])
+const citySearchLoading = ref(false)
+let citySearchTimer = null
+
+const searchCityOptions = (query) => {
+  clearTimeout(citySearchTimer)
+  if (!query) { cityOptions.value = []; return }
+  citySearchTimer = setTimeout(async () => {
+    citySearchLoading.value = true
+    try {
+      const res = await searchCities({ keyword: query })
+      if (res.code === 200) cityOptions.value = res.data || []
+    } catch {} finally {
+      citySearchLoading.value = false
+    }
+  }, 300)
+}
+
+const onCitySelected = (label) => {
+  const city = cityOptions.value.find(c => c.label === label)
+  if (city) {
+    form.value.longitude = city.lng
+    form.value.latitude = city.lat
+  } else {
+    form.value.longitude = 120
+    form.value.latitude = 30
+  }
+}
+
+// --- 时辰反推 ---
+const shichenInferVisible = ref(false)
+const shichenInferLoading = ref(false)
+const shichenInferResult = ref(null)
+const shichenInferEvents = ref([])
+const shichenInferNewEvent = ref({ year: new Date().getFullYear(), description: '' })
+
+const startShichenInference = () => {
+  shichenInferVisible.value = true
+  shichenInferResult.value = null
+  shichenInferEvents.value = []
+  shichenInferNewEvent.value = { year: new Date().getFullYear(), description: '' }
+}
+
+const addInferEvent = () => {
+  if (!shichenInferNewEvent.value.description) return
+  shichenInferEvents.value.push({ ...shichenInferNewEvent.value })
+  shichenInferNewEvent.value = { year: new Date().getFullYear(), description: '' }
+}
+
+const removeInferEvent = (idx) => {
+  shichenInferEvents.value.splice(idx, 1)
+}
+
+const submitInferShichen = async () => {
+  if (!shichenInferEvents.value.length) {
+    ElMessage.warning('请至少添加一个历史事件')
+    return
+  }
+  shichenInferLoading.value = true
+  try {
+    const res = await inferShichen({
+      name: form.value.name,
+      gender: form.value.gender,
+      year: form.value.year,
+      month: form.value.month,
+      day: form.value.day,
+      events: shichenInferEvents.value,
+    })
+    if (res.code === 200) {
+      shichenInferResult.value = res.data
+    } else {
+      ElMessage.error(res.msg || '反推失败')
+    }
+  } catch (e) {
+    ElMessage.error('反推请求失败')
+  } finally {
+    shichenInferLoading.value = false
+  }
+}
+
+const selectInferredShichen = (shichenIdx) => {
+  form.value.hour = shichenIdx
+  shichenInferVisible.value = false
+}
+
+const scrollToHourActive = () => {
+  const refEl = pickerHourRef.value
+  if (refEl) {
+    refEl.scrollTo({ top: pickerTempHour.value * PICKER_ITEM_HEIGHT, behavior: 'smooth' })
+  }
+}
+
+const onHourPickerScroll = () => {
+  const refEl = pickerHourRef.value
+  if (!refEl) return
+  const idx = Math.round(refEl.scrollTop / PICKER_ITEM_HEIGHT)
+  if (idx >= 0 && idx < 24) pickerTempHour.value = idx
+}
+
+const confirmHourPicker = () => {
+  form.value.hour = pickerTempHour.value
+  mobileHourPickerVisible.value = false
+}
+
+watch(mobileHourPickerVisible, (visible) => {
+  if (visible) {
+    pickerTempHour.value = form.value.hour
+    nextTick(() => scrollToHourActive())
+  }
+})
+
+const updateViewportState = () => {
+  if (typeof window === 'undefined') return
+  isMobileViewport.value = window.innerWidth <= 900
+}
+
+const syncMobileBaziTab = () => {
+  const path = route.path
+  if (path === '/admin/bazi/create') mobileBaziTab.value = 'create'
+  else if (path === '/admin/xuanxue-history') mobileBaziTab.value = 'history'
+  else if (path === '/admin/bazi') mobileBaziTab.value = 'analysis'
+}
+
+const openCreateEntry = () => {
+  if (isMobileViewport.value) {
+    router.push('/admin/bazi/create')
+    return
+  }
+  formVisible.value = true
+}
+
+const applyMobileDraft = draft => {
+  if (!draft || typeof draft !== 'object') return false
+  form.value = {
+    ...form.value,
+    ...draft,
+    birthType: draft.birthType || 'solar',
+    minute: Number.isFinite(Number(draft.minute)) ? Number(draft.minute) : 0,
+    isLeapMonth: !!draft.isLeapMonth,
+  }
+  return true
+}
+
+const consumeMobileDraft = async () => {
+  if (typeof window === 'undefined') return false
+  const raw = sessionStorage.getItem(MOBILE_BAZI_DRAFT_KEY)
+  if (!raw) return false
+
+  try {
+    const draft = JSON.parse(raw)
+    const applied = applyMobileDraft(draft)
+    if (!applied) return false
+    sessionStorage.removeItem(MOBILE_BAZI_DRAFT_KEY)
+    await router.replace('/admin/bazi')
+    await handleAnalyzeStream()
+    return true
+  } catch {
+    sessionStorage.removeItem(MOBILE_BAZI_DRAFT_KEY)
+    return false
+  }
+}
 
 const currentSummary = computed(() => {
   if (!analysisSession.value) return '还没有解析记录，先录入出生信息。'
@@ -1143,7 +2129,8 @@ const buildBirthText = data =>
 const BAZI_OUTPUT_GUARD = [
   '当前页面已经单独展示了基本信息与排盘结果。',
   '回答时不要重复“基本信息与前提”与“排盘结果”两大部分。',
-  '请直接从“命盘技法解读”开始写，再继续事项解读、流年走势、建议与免责声明。',
+  '请按 4 个大段输出：1、解析；2、整体；3、大运；4、今年以及未来五年。',
+  '整体文风尽量写成命书体，要求成段、有象、有判断、有提醒，不要只写简短清单。',
   '不要输出 --- 分隔线。',
   '不要整段重复抄写四柱、纳音、日元、月令等卡片字段。',
 ].join('\n')
@@ -1154,7 +2141,7 @@ const buildStructuredPrompt = data => {
   const thisYear = new Date().getFullYear()
   return [
     '请只返回 JSON，不要输出 Markdown、不要输出代码块、不要输出额外解释。',
-    'JSON 字段必须包含：pillars、shishen、nayin、dayMaster、pattern、usefulGod、avoidGod、wuxingSummary。',
+    'JSON 字段必须包含：pillars、shishen、nayin、dayMaster、patternType、strongWeakType、pattern、usefulGod、avoidGod、wuxingSummary。',
     'pillars 必须返回 year/month/day/hour 四个字段。',
     'shishen 必须返回 year/month/day/hour 四个字段，每个字段包含 gan（天干十神）和 zhi（地支十神）。',
     'nayin 必须返回 year/month/day/hour 四个字段。',
@@ -1171,7 +2158,7 @@ const buildStructuredPrompt = data => {
     `十神：年干${data.shiShen?.year?.gan || '-'} 年支${data.shiShen?.year?.zhi || '-'} 月干${data.shiShen?.month?.gan || '-'} 月支${data.shiShen?.month?.zhi || '-'} 日干${data.shiShen?.day?.gan || '-'} 日支${data.shiShen?.day?.zhi || '-'} 时干${data.shiShen?.hour?.gan || '-'} 时支${data.shiShen?.hour?.zhi || '-'}`,
     `纳音：${bazi.year?.nayin || '-'} / ${bazi.month?.nayin || '-'} / ${bazi.day?.nayin || '-'} / ${bazi.hour?.nayin || '-'}`,
     `五行数量：金${wuxing.count?.金 ?? 0} 木${wuxing.count?.木 ?? 0} 水${wuxing.count?.水 ?? 0} 火${wuxing.count?.火 ?? 0} 土${wuxing.count?.土 ?? 0}`,
-    `参考结论：日主${wuxing.dayWx || '-'}，格局${wuxing.pattern || '-'}，用神${wuxing.yongShen || '-'}，忌神${wuxing.jiShen || '-'}`,
+    `参考结论：日主${wuxing.dayWx || '-'}，旺衰${wuxing.pattern || '-'}，用神${wuxing.yongShen || '-'}，忌神${wuxing.jiShen || '-'}`,
   ].join('\n')
 }
 
@@ -1182,8 +2169,11 @@ const buildInitialMarkdownPrompt = (data, structured) => {
   const thisYear = new Date().getFullYear()
   return [
     '请基于下面这份已经确定好的八字命盘，输出自然、易读的 Markdown 解读。',
-    '不要返回 JSON，不要重复改写这份命盘字段，保持四柱、纳音、格局、用神结论一致。',
-    '请至少覆盖：整体格局、性格气质、事业、财运、感情、健康、未来三年建议。',
+    '不要返回 JSON，不要重复改写这份命盘字段，保持四柱、纳音、格局、旺衰、用神结论一致。',
+    '请按“命书”风格组织全文，语言可以古雅一些，但必须现代人能看懂，避免空泛套话。',
+    '请至少覆盖：命盘技法解析、整体人生主线、前六步大运、今年与未来五年走势。',
+    '大运部分不要写满全部大运，只写前 6 步大运即可。',
+    '流年部分必须先详写今年，再逐年写未来五年，每年都要写重点事项、风险点、适合发力的方向。',
     '请保持语气专业、克制，不要把命理判断写成绝对事实。',
     '最后必须提醒：仅供娱乐参考，不构成现实决策依据。',
     '',
@@ -1197,10 +2187,20 @@ const buildInitialMarkdownPrompt = (data, structured) => {
     `四柱：${pillars.year || '-'} ${pillars.month || '-'} ${pillars.day || '-'} ${pillars.hour || '-'}`,
     `纳音：${nayin.year || '-'} / ${nayin.month || '-'} / ${nayin.day || '-'} / ${nayin.hour || '-'}`,
     `日主：${reference.dayMaster || '-'}`,
-    `格局：${reference.pattern || '-'}`,
+    `格局：${reference.patternType || reference.pattern || '-'}`,
+    `旺衰：${reference.strongWeakType || reference.pattern || '-'}`,
     `用神：${reference.usefulGod || '-'}`,
     `忌神：${reference.avoidGod || '-'}`,
     `五行摘要：${(reference.wuxingSummary || []).join('；') || '-'}`,
+    `大运：${Array.isArray(data.dayun) && data.dayun.length ? data.dayun.slice(0, 6).map(item => `${item.ganZhi || '-'}（${item.startAge ?? '-'}-${item.endAge ?? '-'}岁，${item.startYear || '-'}-${item.endYear || '-'}）`).join('；') : '-'}`,
+    `流年参考：${Array.isArray(data.liuNian) && data.liuNian.length ? data.liuNian.slice(0, 8).map(item => `${item.year || '-'}年${item.ganZhi || '-'}`).join('；') : '-'}`,
+    '',
+    '请按以下顺序输出：',
+    '1. 解析：只写命盘技法层面的判断依据，如旺衰、格局、用忌、结构重点。',
+    '2. 整体：只写整个人生主线，涵盖性格气质、事业、财运、感情、健康等总体判断。',
+    '3. 大运：只写前 6 步大运，每步含象意、主线、宜忌与建议。',
+    `4. 今年以及未来五年：先写${thisYear}年，再写${thisYear + 1}年至${thisYear + 5}年逐年走势与提醒。`,
+    '最后在第 4 段结尾顺带加一句免责声明即可，不要另起免责声明大段。',
   ].join('\n')
 }
 
@@ -1216,7 +2216,7 @@ const buildChartContext = session => {
     `出生时间：${session.birthText || '-'}`,
     `四柱：${pillars.year || '-'} ${pillars.month || '-'} ${pillars.day || '-'} ${pillars.hour || '-'}`,
     `纳音：${nayin.year || '-'} / ${nayin.month || '-'} / ${nayin.day || '-'} / ${nayin.hour || '-'}`,
-    `日主：${session.dayMaster || '-'}，格局：${session.pattern || '-'}，用神：${session.usefulGod || '-'}，忌神：${session.avoidGod || '-'}`,
+    `日主：${session.dayMaster || '-'}，格局：${session.patternType || session.pattern || '-'}，旺衰：${session.strongWeakType || session.pattern || '-'}，用神：${session.usefulGod || '-'}，忌神：${session.avoidGod || '-'}`,
     `五行摘要：${(session.wuxingSummary || []).join('；') || '-'}`,
   ].join('\n')
 }
@@ -1225,8 +2225,11 @@ const extractAiText = payload => {
   if (typeof payload === 'string') return payload
   if (payload?.data?.choices?.[0]?.message?.content) return payload.data.choices[0].message.content
   if (payload?.choices?.[0]?.message?.content) return payload.choices[0].message.content
-  if (payload?.data?.content?.[0]?.text) return payload.data.content[0].text
-  if (payload?.content?.[0]?.text) return payload.content[0].text
+  const contentArr = payload?.data?.content || payload?.content
+  if (Array.isArray(contentArr)) {
+    const textBlock = contentArr.find(b => b?.type === 'text' && b?.text)
+    if (textBlock) return textBlock.text
+  }
   return ''
 }
 
@@ -1239,9 +2242,16 @@ const parseAiJson = text => {
   return JSON.parse(jsonText)
 }
 
+const STRONG_WEAK_TERMS = ['身强', '身弱', '偏强', '偏弱', '从强', '从弱', '中和']
+
+const isStrongWeakText = value =>
+  typeof value === 'string' && STRONG_WEAK_TERMS.some(term => value.includes(term))
+
 const normalizeStructuredResult = (parsed, fallbackData) => {
   const aiShishen = parsed?.shishen || parsed?.shiShen || {}
   const fbShishen = fallbackData?.shiShen || {}
+  const fbBazi = fallbackData?.bazi || {}
+  const fbWuxing = fallbackData?.wuxing || {}
   const shishen = {}
   pillarItems.forEach(({ key }) => {
     const aiItem = aiShishen?.[key] || {}
@@ -1251,17 +2261,74 @@ const normalizeStructuredResult = (parsed, fallbackData) => {
       zhi: readField(aiItem, ['zhi', 'dizhi', 'branch', '地支', '地支十神']) || readField(fbItem, ['zhi', 'dizhi', 'branch']),
     }
   })
+  const canggan = {}
+  const shensha = {}
+  const kongwang = {}
+  pillarItems.forEach(({ key }) => {
+    const fbItem = fbShishen?.[key] || {}
+    canggan[key] = Array.isArray(parsed?.canggan?.[key])
+      ? parsed.canggan[key]
+      : Array.isArray(parsed?.cangGan?.[key])
+        ? parsed.cangGan[key]
+        : Array.isArray(fbItem?.cangGan)
+          ? fbItem.cangGan.map(item => ({
+            gan: item?.gan || '',
+            shishen: item?.shiShen || item?.shishen || '',
+          }))
+          : []
+    shensha[key] = Array.isArray(parsed?.shensha?.[key])
+      ? parsed.shensha[key]
+      : Array.isArray(fallbackData?.bazi?.[key]?.shensha)
+        ? fallbackData.bazi[key].shensha
+        : []
+    kongwang[key] = parsed?.kongwang?.[key] || fallbackData?.bazi?.[key]?.kong || ''
+  })
+
+  const aiPillars = parsed?.pillars || {}
+  const aiNayin = parsed?.nayin || {}
+  const pillars = {}
+  const nayin = {}
+
+  pillarItems.forEach(({ key }) => {
+    const fbPillar = `${fbBazi?.[key]?.gan || ''}${fbBazi?.[key]?.zhi || ''}`
+    pillars[key] = aiPillars?.[key] || fbPillar || '-'
+    nayin[key] = aiNayin?.[key] || fbBazi?.[key]?.nayin || '-'
+  })
+
+  const dayMaster = parsed?.dayMaster || fbBazi?.day?.gan || '-'
+  const rawPattern = typeof parsed?.pattern === 'string' ? parsed.pattern.trim() : ''
+  const patternType = parsed?.patternType || (rawPattern && !isStrongWeakText(rawPattern) ? rawPattern : '') || '-'
+  const strongWeakType = parsed?.strongWeakType || (isStrongWeakText(rawPattern) ? rawPattern : '') || fbWuxing?.pattern || '-'
+  const pattern = patternType !== '-' ? patternType : (rawPattern || '-')
+  const usefulGod = parsed?.usefulGod || fbWuxing?.yongShen || '-'
+  const avoidGod = parsed?.avoidGod || fbWuxing?.jiShen || '-'
+  const wuxingSummary = Array.isArray(parsed?.wuxingSummary) && parsed.wuxingSummary.some(Boolean)
+    ? parsed.wuxingSummary
+    : [
+        fbWuxing?.pattern ? `日主${fbWuxing.pattern}` : '',
+        fbWuxing?.strongest ? `${fbWuxing.strongest}最旺，占${fbWuxing?.percent?.[fbWuxing.strongest] ?? 0}%` : '',
+        fbWuxing?.weakest ? `${fbWuxing.weakest}偏弱，占${fbWuxing?.percent?.[fbWuxing.weakest] ?? 0}%` : '',
+        fbWuxing?.yongShen ? `用神取${fbWuxing.yongShen}` : '',
+      ].filter(Boolean)
+
   return {
-  pillars: parsed?.pillars || {},
+  pillars,
   shishen,
-  nayin: parsed?.nayin || {},
-  dayMaster: parsed?.dayMaster || '-',
-  pattern: parsed?.pattern || '-',
-  usefulGod: parsed?.usefulGod || '-',
-  avoidGod: parsed?.avoidGod || '-',
-  wuxingSummary: Array.isArray(parsed?.wuxingSummary) ? parsed.wuxingSummary : [],
+  canggan,
+  shensha,
+  kongwang,
+  nayin,
+  dayMaster,
+  patternType,
+  strongWeakType,
+  pattern,
+  usefulGod,
+  avoidGod,
+  wuxingSummary,
   }
 }
+
+const route = useRoute()
 
 const createAssistantLoader = () => ({ role: 'assistant', content: '', loading: true })
 
@@ -1273,8 +2340,17 @@ const enrichSessionDetail = (sessionLike = {}, sourceData = {}) => {
   const canggan = {}
   const shensha = {}
   const kongwang = {}
+  const shishen = {}
 
   pillarItems.forEach(({ key }) => {
+    const sessionShishenItem = sessionLike?.shishen?.[key]
+    const sourceShishenItem = sourceShishen?.[key] || {}
+    shishen[key] = sessionShishenItem && (sessionShishenItem.gan || sessionShishenItem.zhi)
+      ? sessionShishenItem
+      : {
+          gan: readField(sessionShishenItem, ['gan', 'tiangan', 'stem']) || readField(sourceShishenItem, ['gan', 'tiangan', 'stem']),
+          zhi: readField(sessionShishenItem, ['zhi', 'dizhi', 'branch']) || readField(sourceShishenItem, ['zhi', 'dizhi', 'branch']),
+        }
     canggan[key] = Array.isArray(sessionLike?.canggan?.[key])
       ? sessionLike.canggan[key]
       : Array.isArray(sourceShishen?.[key]?.cangGan)
@@ -1293,9 +2369,12 @@ const enrichSessionDetail = (sessionLike = {}, sourceData = {}) => {
 
   return {
     ...sessionLike,
+    shishen,
     canggan,
     shensha,
     kongwang,
+    patternType: sessionLike?.patternType || (sessionLike?.pattern && !isStrongWeakText(sessionLike.pattern) ? sessionLike.pattern : '') || '-',
+    strongWeakType: sessionLike?.strongWeakType || sourceWuxing?.pattern || (isStrongWeakText(sessionLike?.pattern) ? sessionLike.pattern : '') || '-',
     birthSolarYear: sessionLike?.birthSolarYear || sourceData?.solar?.year || null,
     wuxingProfile: sessionLike?.wuxingProfile && typeof sessionLike.wuxingProfile === 'object'
       ? sessionLike.wuxingProfile
@@ -1316,6 +2395,8 @@ const payload = {
     nayin: session.nayin,
     wuxingProfile: session.wuxingProfile,
     dayMaster: session.dayMaster,
+    patternType: session.patternType,
+    strongWeakType: session.strongWeakType,
     pattern: session.pattern,
     usefulGod: session.usefulGod,
     avoidGod: session.avoidGod,
@@ -1353,6 +2434,7 @@ const callAi = async (messages, contextType = 'qiangu_ziping') => {
     body: JSON.stringify({
       context_type: contextType,
       stream: false,
+      style: interpretingStyle.value,
       messages,
     }),
   })
@@ -1376,8 +2458,13 @@ const buildStreamingSession = (data, structured) => enrichSessionDetail({
   sourcePrompt: `${buildInitialMarkdownPrompt(data, structured)}\n\n${BAZI_OUTPUT_GUARD}`,
   pillars: structured.pillars,
   shishen: structured.shishen,
+  canggan: structured.canggan,
+  shensha: structured.shensha,
+  kongwang: structured.kongwang,
   nayin: structured.nayin,
   dayMaster: structured.dayMaster,
+  patternType: structured.patternType,
+  strongWeakType: structured.strongWeakType,
   pattern: structured.pattern,
   usefulGod: structured.usefulGod,
   avoidGod: structured.avoidGod,
@@ -1403,6 +2490,8 @@ const buildPendingSession = data => ({
   nayin: {},
   wuxingProfile: {},
   dayMaster: '',
+  patternType: '',
+  strongWeakType: '',
   pattern: '',
   usefulGod: '',
   avoidGod: '',
@@ -1425,7 +2514,7 @@ const buildFollowupContextPrompt = session => {
     `出生时间：${session.birthText || '-'}`,
     `四柱：${pillars.year || '-'} ${pillars.month || '-'} ${pillars.day || '-'} ${pillars.hour || '-'}`,
     `纳音：${nayin.year || '-'} / ${nayin.month || '-'} / ${nayin.day || '-'} / ${nayin.hour || '-'}`,
-    `日主：${session.dayMaster || '-'}，格局：${session.pattern || '-'}，用神：${session.usefulGod || '-'}，忌神：${session.avoidGod || '-'}`,
+    `日主：${session.dayMaster || '-'}，格局：${session.patternType || session.pattern || '-'}，旺衰：${session.strongWeakType || session.pattern || '-'}，用神：${session.usefulGod || '-'}，忌神：${session.avoidGod || '-'}`,
     `五行摘要：${(session.wuxingSummary || []).join('；') || '-'}`,
   ].join('\n')
 }
@@ -1445,6 +2534,7 @@ const callAiStream = async (messages, onDelta, contextType = 'qiangu_ziping') =>
     body: JSON.stringify({
       context_type: contextType,
       stream: true,
+      style: interpretingStyle.value,
       messages,
     }),
   })
@@ -1460,24 +2550,35 @@ const callAiStream = async (messages, onDelta, contextType = 'qiangu_ziping') =>
   if ((contentType.includes('text/event-stream') || response.body) && response.body) {
     const decoder = new TextDecoder()
     let buffer = ''
+    const reader = typeof response.body.getReader === 'function' ? response.body.getReader() : null
 
-    for await (const chunk of response.body) {
-      buffer += decoder.decode(chunk, { stream: true })
-      const lines = buffer.split('\n')
-      buffer = lines.pop() || ''
-      for (const line of lines) {
-        const trimmed = line.trim()
-        if (!trimmed.startsWith('data:')) continue
-        const data = trimmed.slice(5).trim()
-        if (!data || data === '[DONE]') continue
-        try {
-          const json = JSON.parse(data)
-          const delta = json.choices?.[0]?.delta?.content
-          if (delta) {
-            fullContent += delta
-            onDelta(fullContent)
-          }
-        } catch {}
+    const extractDelta = json => {
+      if (json.choices?.[0]?.delta?.content) return json.choices[0].delta.content
+      if (json.type === 'content_block_delta' && json.delta?.text) return json.delta.text
+      return ''
+    }
+
+    if (reader) {
+      while (true) {
+        const { done, value } = await reader.read()
+        if (done) break
+        buffer += decoder.decode(value, { stream: true })
+        const lines = buffer.split('\n')
+        buffer = lines.pop() || ''
+        for (const line of lines) {
+          const trimmed = line.trim()
+          if (!trimmed.startsWith('data:')) continue
+          const data = trimmed.slice(5).trim()
+          if (!data || data === '[DONE]') continue
+          try {
+            const json = JSON.parse(data)
+            const delta = extractDelta(json)
+            if (delta) {
+              fullContent += delta
+              onDelta(fullContent)
+            }
+          } catch {}
+        }
       }
     }
 
@@ -1487,7 +2588,7 @@ const callAiStream = async (messages, onDelta, contextType = 'qiangu_ziping') =>
       if (data && data !== '[DONE]') {
         try {
           const json = JSON.parse(data)
-          const delta = json.choices?.[0]?.delta?.content
+          const delta = extractDelta(json)
           if (delta) {
             fullContent += delta
             onDelta(fullContent)
@@ -1525,7 +2626,10 @@ const calculateBaziWithRetry = async payload => {
 
 const handleAnalyzeStream = async () => {
   submitting.value = true
-  formVisible.value = false
+  if (!isMobileViewport.value) formVisible.value = false
+  if (isMobileViewport.value) {
+    mobileBaziTab.value = 'analysis'
+  }
   analyzingPercentValue.value = 0
   setAnalyzingStage('calculating')
   streamCompleted.value = false
@@ -1563,7 +2667,7 @@ const handleAnalyzeStream = async () => {
 } catch (error) {
     const msg = error.message || '生成命理解读失败'
     if (/额度|429|上限/.test(msg)) {
-      showQuotaDialog(msg)
+      openQuotaShopDialog(msg)
       if (analysisSession.value?.displayMessages?.[0]?.loading) {
         analysisSession.value.displayMessages[0].loading = false
       }
@@ -1646,8 +2750,9 @@ const loadHistorySession = async item => {
   try {
     const res = await getBaziHistoryDetail(item.id)
     if (res.code === 200 && res.data) {
+      if (isMobileViewport.value) mobileBaziTab.value = 'analysis'
       const savedSession = res.data.aiSession
-const structured = normalizeStructuredResult(savedSession)
+      const structured = normalizeStructuredResult(savedSession, res.data)
       chartExpanded.value = false
       chartMode.value = 'original'
       resetFortuneSelection()
@@ -1660,8 +2765,13 @@ const structured = normalizeStructuredResult(savedSession)
         sourcePrompt: savedSession?.sourcePrompt || buildInitialMarkdownPrompt(res.data, structured),
         pillars: structured.pillars,
         shishen: structured.shishen,
+        canggan: savedSession?.canggan || structured.canggan,
+        shensha: savedSession?.shensha || structured.shensha,
+        kongwang: savedSession?.kongwang || structured.kongwang,
         nayin: structured.nayin,
         dayMaster: structured.dayMaster,
+        patternType: structured.patternType,
+        strongWeakType: structured.strongWeakType,
         pattern: structured.pattern,
         usefulGod: structured.usefulGod,
         avoidGod: structured.avoidGod,
@@ -1712,6 +2822,8 @@ const handleAnalyze = async () => {
       pillars: parsed.pillars || {},
       nayin: parsed.nayin || {},
       dayMaster: parsed.dayMaster || '',
+      patternType: parsed.patternType || '',
+      strongWeakType: parsed.strongWeakType || '',
       pattern: parsed.pattern || '',
       usefulGod: parsed.usefulGod || '',
       avoidGod: parsed.avoidGod || '',
@@ -1764,7 +2876,7 @@ const sendFollowup = async () => {
   } catch (error) {
     const msg = error.message || '请求出错'
     if (/额度|429|上限/.test(msg)) {
-      showQuotaDialog(msg)
+      openQuotaShopDialog(msg)
     } else {
       loader.content = `请求出错：${msg}`
     }
@@ -1806,6 +2918,8 @@ const loadHistory = async item => {
         },
         nayin: savedSession?.nayin || {},
         dayMaster: savedSession?.dayMaster || res.data.bazi?.day?.gan || '-',
+        patternType: savedSession?.patternType || '-',
+        strongWeakType: savedSession?.strongWeakType || res.data.wuxing?.pattern || '-',
         pattern: savedSession?.pattern || '历史记录未保存',
         usefulGod: savedSession?.usefulGod || '-',
         avoidGod: savedSession?.avoidGod || '-',
@@ -1827,32 +2941,108 @@ const loadHistory = async item => {
 }
 
 const removeHistoryItem = async item => {
-  try {
-    await ElMessageBox.confirm(`确定删除“${item.name || '未命名'}”这条历史排盘吗？`, '提示', { type: 'warning' })
-    const res = await deleteBaziHistory(item.id)
-    if (res.code !== 200) return ElMessage.error(res.msg || '删除失败')
-    if (analysisSession.value?.historyId === item.id) {
-      analysisSession.value = null
-      followupText.value = ''
+  if (isMobileViewport.value) {
+    // 移动端：使用底部弹出式确认框
+    mobileConfirmState.value = {
+      visible: true,
+      title: '删除历史排盘',
+      desc: `确定删除「${item.name || '未命名'}」吗？删除后无法恢复。`,
+      mode: 'single',
+      item,
     }
-    historyList.value = historyList.value.filter(entry => entry.id !== item.id)
-    ElMessage.success('删除成功')
+    return
+  }
+  // PC 端：使用 ElMessageBox
+  try {
+    await ElMessageBox.confirm(`确定删除"${item.name || '未命名'}"这条历史排盘吗？`, '提示', { type: 'warning' })
+    await doDeleteItem(item)
   } catch {}
+}
+
+const doDeleteItem = async item => {
+  const res = await deleteBaziHistory(item.id)
+  if (res.code !== 200) return ElMessage.error(res.msg || '删除失败')
+  if (analysisSession.value?.historyId === item.id) {
+    analysisSession.value = null
+    followupText.value = ''
+  }
+  historyList.value = historyList.value.filter(entry => entry.id !== item.id)
+  ElMessage.success('删除成功')
 }
 
 const clearHistory = async () => {
+  if (isMobileViewport.value) {
+    mobileConfirmState.value = {
+      visible: true,
+      title: '清空历史记录',
+      desc: '确定清空所有历史排盘吗？清空后数据将无法恢复。',
+      mode: 'clear',
+      item: null,
+    }
+    return
+  }
   try {
     await ElMessageBox.confirm('确定清空八字排盘历史吗？', '提示', { type: 'warning' })
-    await Promise.all(historyList.value.map(item => deleteBaziHistory(item.id)))
-    historyList.value = []
-    analysisSession.value = null
-    followupText.value = ''
-    ElMessage.success('历史已清空')
+    await doClearAll()
   } catch {}
 }
 
-onMounted(() => {
+const doClearAll = async () => {
+  await Promise.all(historyList.value.map(item => deleteBaziHistory(item.id)))
+  historyList.value = []
+  analysisSession.value = null
+  followupText.value = ''
+  ElMessage.success('历史已清空')
+}
+
+// 移动端确认弹窗操作
+const mobileConfirmCancel = () => {
+  mobileConfirmState.value.visible = false
+}
+
+const mobileConfirmOk = async () => {
+  const state = mobileConfirmState.value
+  mobileConfirmState.value.visible = false
+  if (state.mode === 'single' && state.item) {
+    await doDeleteItem(state.item)
+  } else if (state.mode === 'clear') {
+    await doClearAll()
+  }
+}
+
+onMounted(async () => {
+  updateViewportState()
+  syncMobileBaziTab()
+  window.addEventListener('resize', updateViewportState)
   fetchHistory()
+  if (route.query.mobileCreate === '1') {
+    const started = await consumeMobileDraft()
+    if (started) return
+  }
+  const historyId = route.query.historyId
+  if (historyId) {
+    mobileBaziTab.value = 'analysis'
+    loadHistorySession({ id: Number(historyId) || historyId })
+  }
+})
+
+onActivated(() => {
+  if (typeof window !== 'undefined') {
+    window.addEventListener('resize', updateViewportState)
+    updateViewportState()
+  }
+  fetchHistory()
+})
+
+onDeactivated(() => {
+  if (typeof window !== 'undefined') {
+    window.removeEventListener('resize', updateViewportState)
+  }
+})
+
+onBeforeUnmount(() => {
+  if (typeof window === 'undefined') return
+  window.removeEventListener('resize', updateViewportState)
 })
 </script>
 
@@ -1863,6 +3053,10 @@ onMounted(() => {
   display: flex;
   flex-direction: column;
   gap: 20px;
+}
+
+.mobile-bazi-shell {
+  display: none;
 }
 
 .page-hero {
@@ -2109,6 +3303,12 @@ onMounted(() => {
   min-width: 0;
 }
 
+.chart-right {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
 .chart-layout--fortune {
   grid-template-columns: 1fr;
 }
@@ -2118,6 +3318,9 @@ onMounted(() => {
 }
 
 .compact-chart-table {
+  display: grid;
+  grid-template-rows: repeat(3, minmax(0, 1fr));
+  height: 100%;
   border-radius: 16px;
   border: 1px solid rgba(245, 158, 11, 0.28);
   overflow: hidden;
@@ -2638,8 +3841,8 @@ onMounted(() => {
 .radar-card {
   display: flex;
   flex-direction: column;
+  flex: 1;
   gap: 8px;
-  height: auto;
   margin-top: 12px;
   padding: 12px;
   border-radius: 16px;
@@ -2931,6 +4134,55 @@ onMounted(() => {
   }
 }
 
+.style-switch {
+  display: inline-flex;
+  border-radius: 6px;
+  overflow: hidden;
+  border: 1px solid #e5e7eb;
+  background: #f9fafb;
+  margin-left: 8px;
+
+  &.style-switch--form {
+    margin-left: 0;
+  }
+}
+
+.style-switch__btn {
+  border: none;
+  background: transparent;
+  padding: 3px 10px;
+  font-size: 12px;
+  color: #6b7280;
+  cursor: pointer;
+  transition: all 0.15s;
+  white-space: nowrap;
+
+  &:hover {
+    color: #374151;
+    background: #f3f4f6;
+  }
+
+  &.style-switch__btn--active {
+    background: #f97316;
+    color: #fff;
+  }
+}
+
+.style-switch--form .style-switch__btn {
+  padding: 6px 16px;
+  font-size: 13px;
+}
+
+.form-tip {
+  font-size: 12px;
+  color: #909399;
+  margin-top: 6px;
+}
+
+.form-card-dot--purple {
+  background: #8b5cf6;
+}
+
 .message-time {
   color: var(--text-muted);
   font-size: 12px;
@@ -3156,7 +4408,192 @@ onMounted(() => {
 .empty-card > p {
   max-width: 320px;
   line-height: 1.6;
-  margin: 0 0 4px;
+  margin: 0 0 12px;
+}
+
+.empty-action-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  padding: 10px 24px;
+  border: none;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #d97706 0%, #b45309 100%);
+  color: #fff;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: opacity 0.2s;
+}
+.empty-action-btn:hover {
+  opacity: 0.9;
+}
+.empty-action-btn:active {
+  opacity: 0.8;
+}
+
+/* 时辰未知提示 */
+.mobile-shichen-unknown {
+  margin-bottom: 16px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: rgba(217, 119, 6, 0.06);
+  border: 1px solid rgba(217, 119, 6, 0.15);
+}
+.mobile-shichen-unknown__text {
+  font-size: 13px;
+  color: #92400e;
+  margin-bottom: 10px;
+}
+.mobile-shichen-unknown__actions {
+  display: flex;
+  gap: 10px;
+}
+.mobile-shichen-unknown__btn {
+  flex: 1;
+  height: 42px;
+  border: none;
+  border-radius: 10px;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: opacity 0.2s;
+}
+.mobile-shichen-unknown__btn--primary {
+  background: linear-gradient(135deg, #d97706, #b45309);
+  color: #fff;
+}
+.mobile-shichen-unknown__btn--skip {
+  background: #f5f0ea;
+  color: #78716c;
+  border: 1px solid #e7e0d6;
+}
+.mobile-shichen-unknown__btn:active {
+  opacity: 0.8;
+}
+
+.shichen-unknown-card {
+  margin-bottom: 16px;
+  padding: 14px 16px;
+  border-radius: 10px;
+  background: rgba(217, 119, 6, 0.06);
+  border: 1px solid rgba(217, 119, 6, 0.15);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.shichen-unknown-card__icon {
+  font-size: 22px;
+}
+.shichen-unknown-card__text {
+  flex: 1;
+  font-size: 13px;
+  color: #92400e;
+}
+.shichen-unknown-card__actions {
+  display: flex;
+  gap: 8px;
+}
+
+/* 时辰反推对话框 */
+.shichen-infer-desc {
+  font-size: 14px;
+  color: #57534e;
+  line-height: 1.6;
+  margin: 0 0 16px;
+}
+.shichen-infer-events {
+  margin-bottom: 12px;
+}
+.shichen-infer-event-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  margin-bottom: 6px;
+  border-radius: 10px;
+  background: #fffbf5;
+  border: 1px solid #f0e6d6;
+}
+.shichen-infer-event-year {
+  font-size: 14px;
+  font-weight: 600;
+  color: #b45309;
+  white-space: nowrap;
+}
+.shichen-infer-event-desc {
+  flex: 1;
+  font-size: 14px;
+  color: #1c1917;
+}
+.shichen-infer-event-remove {
+  border: none;
+  background: transparent;
+  color: #a8a29e;
+  font-size: 18px;
+  cursor: pointer;
+  padding: 0 4px;
+}
+.shichen-infer-event-remove:hover {
+  color: #dc2626;
+}
+.shichen-infer-add {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.shichen-infer-candidate {
+  padding: 16px;
+  margin-bottom: 12px;
+  border-radius: 12px;
+  border: 1px solid #e7e0d6;
+  background: #fff;
+}
+.shichen-infer-candidate--top {
+  border-color: #d97706;
+  background: rgba(217, 119, 6, 0.04);
+}
+.shichen-infer-candidate__header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 8px;
+}
+.shichen-infer-candidate__name {
+  font-size: 16px;
+  font-weight: 700;
+  color: #1c1917;
+}
+.shichen-infer-candidate__score {
+  font-size: 14px;
+  font-weight: 600;
+  color: #b45309;
+}
+.shichen-infer-candidate__bar {
+  height: 6px;
+  border-radius: 3px;
+  background: #f0e6d6;
+  margin-bottom: 8px;
+}
+.shichen-infer-candidate__bar-fill {
+  height: 100%;
+  border-radius: 3px;
+  background: linear-gradient(90deg, #d97706, #b45309);
+  transition: width 0.3s;
+}
+.shichen-infer-candidate__reason {
+  font-size: 13px;
+  color: #57534e;
+  line-height: 1.6;
+  margin: 0;
+}
+.shichen-infer-analysis {
+  font-size: 13px;
+  color: #78716c;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid #f0e6d6;
 }
 
 .history-empty {
@@ -3333,6 +4770,10 @@ onMounted(() => {
   gap: 16px;
 }
 
+.mobile-create-sheet {
+  display: none;
+}
+
 .form-card {
   padding: 20px 20px 10px;
   border-radius: 18px;
@@ -3451,9 +4892,147 @@ onMounted(() => {
 }
 
 @media (max-width: 768px) {
-  .page-hero {
+  .bazi-page {
+    background: #faf8f5;
+    margin: 0;
+    padding: 0;
+    min-height: auto;
+  }
+
+  .mobile-bazi-shell {
+    position: sticky;
+    top: 0;
+    z-index: 30;
+    display: flex;
     flex-direction: column;
-    align-items: stretch;
+    padding: 10px 16px;
+    background: #faf8f5;
+  }
+
+  .mobile-bazi-capsule {
+    position: relative;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    background: #fff;
+    border-radius: 999px;
+    border: 1px solid #f0e6d6;
+    overflow: hidden;
+  }
+
+  .mobile-bazi-capsule__track {
+    position: absolute;
+    inset: 3px;
+    border-radius: 999px;
+    pointer-events: none;
+  }
+
+  .mobile-bazi-capsule__slider {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: calc(100% / 3);
+    height: 100%;
+    border-radius: 999px;
+    background: #b45309;
+    transition: transform 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+
+  .mobile-bazi-capsule__btn {
+    position: relative;
+    z-index: 1;
+    border: none;
+    background: transparent;
+    padding: 10px 8px;
+    font-size: 14px;
+    font-weight: 500;
+    color: #78716c;
+    text-align: center;
+    cursor: pointer;
+    transition: color 0.25s ease;
+  }
+
+  .mobile-bazi-capsule__btn--active {
+    color: #fff;
+    font-weight: 600;
+  }
+
+  .mobile-tab-content {
+    padding-bottom: 80px;
+  }
+
+  .mobile-create-inline,
+  .mobile-history-inline,
+  .mobile-analysis-inline {
+    padding: 0 16px;
+  }
+
+  .mobile-create-inline .mobile-create-card {
+    border-radius: 14px;
+    background: #fff;
+    border: 1px solid #f0e6d6;
+    padding: 18px;
+    margin-bottom: 16px;
+  }
+
+  .mobile-create-inline .mobile-submit-button {
+    width: 100%;
+  }
+
+  .mobile-history-inline .history-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .mobile-history-inline .history-item {
+    border-radius: 14px;
+    background: #fff;
+    border: 1px solid #f0e6d6;
+    padding: 14px 16px;
+    width: 100%;
+  }
+
+  .mobile-history-inline .history-empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    padding: 60px 20px;
+    color: #a8a29e;
+    font-size: 14px;
+  }
+
+  .mobile-analysis-inline .result-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .mobile-analysis-inline .empty-card {
+    margin: 0 16px;
+  }
+
+  .page-hero {
+    display: none;
+  }
+
+  /* Cards take full width - only page-level margin */
+  .panel {
+    padding: 14px;
+    border-radius: 0;
+    background: #ffffff;
+    border: none;
+    border-bottom: 1px solid #f0e6d6;
+    box-shadow: none;
+  }
+
+  .content-grid {
+    display: block;
+  }
+
+  .result-panel {
+    width: 100%;
   }
 
   .hero-body {
@@ -3466,6 +5045,42 @@ onMounted(() => {
 
   .panel-head-left {
     flex-direction: column;
+  }
+
+  .panel-head h2 {
+    font-size: 17px;
+  }
+
+  .panel-head p {
+    font-size: 12px;
+  }
+
+  .chart-card--enhanced {
+    padding: 12px;
+    border-radius: 14px;
+    background: #ffffff;
+    border: 1px solid #f0e6d6;
+    box-shadow: none;
+  }
+
+  .chart-mode-switch {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    background: rgba(180, 83, 9, 0.06);
+    border-color: rgba(180, 83, 9, 0.12);
+  }
+
+  .chart-mode-pill {
+    width: 100%;
+    padding: 10px 12px;
+    color: #78716c;
+  }
+
+  .chart-mode-pill--active {
+    background: linear-gradient(135deg, #d97706, #b45309);
+    color: #fff;
+    box-shadow: 0 4px 12px rgba(180, 83, 9, 0.2);
   }
 
   .message-head {
@@ -3506,16 +5121,66 @@ onMounted(() => {
     grid-template-columns: 1fr;
   }
 
+  /* === Original chart - fit 4 pillars on screen === */
+  .chart-table {
+    overflow: hidden;
+    background: #fffbf5;
+    border-color: #f0e6d6;
+  }
+
+  .chart-table-head,
+  .chart-table-row {
+    min-width: auto;
+    grid-template-columns: 52px repeat(4, minmax(0, 1fr));
+  }
+
+  .chart-table-cell {
+    padding: 8px 4px;
+    font-size: 11px;
+    border-color: #f0e6d6;
+    color: #374151;
+  }
+
+  .chart-table-head .chart-table-cell {
+    color: #b45309;
+    font-size: 11px;
+  }
+
+  :deep(.wx-text--lg) {
+    font-size: 15px;
+  }
+
+  :deep(.wx-text--xl) {
+    font-size: 18px;
+  }
+
+  :deep(.wx-text--god) {
+    font-size: 10px;
+  }
+
+  :deep(.cell-tag) {
+    font-size: 9px;
+    padding: 1px 4px;
+  }
+
+  .chart-table-cell--label {
+    color: #b45309;
+    background: rgba(255, 255, 255, 0.7);
+    font-size: 10px;
+  }
+
   .pillars {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 4px;
   }
 
   .compact-pillars {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 
   .meta-col {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 6px;
   }
 
   .chart-header-main {
@@ -3524,6 +5189,31 @@ onMounted(() => {
 
   .pillar-gan,
   .pillar-zhi {
+    font-size: 20px;
+  }
+
+  .compact-chart-head span,
+  .compact-chart-row span {
+    min-height: 36px;
+  }
+
+  .compact-chart-table {
+    border-color: #f0e6d6;
+    background: #fffbf5;
+  }
+
+  .compact-chart-head {
+    background: rgba(180, 83, 9, 0.08);
+  }
+
+  .compact-chart-head span {
+    color: #b45309;
+    border-color: #f0e6d6;
+    font-size: 12px;
+  }
+
+  .compact-chart-row span {
+    border-color: #f0e6d6;
     font-size: 22px;
   }
 
@@ -3533,10 +5223,124 @@ onMounted(() => {
     align-items: flex-start;
   }
 
+  .chart-overview strong {
+    font-size: 15px;
+    color: #1c1917;
+  }
+
+  .chart-overview span,
+  .chart-time {
+    font-size: 11px;
+    color: #78716c;
+  }
+
+  .meta-chip {
+    min-height: auto;
+    padding: 10px 8px;
+    border-radius: 12px;
+    background: #fffbf5;
+    border-color: #f0e6d6;
+  }
+
+  .meta-chip-label {
+    color: #b45309;
+    font-size: 10px;
+  }
+
+  .meta-chip-value {
+    color: #1c1917;
+    font-size: 14px;
+  }
+
+  .radar-card {
+    margin-top: 0;
+    padding: 14px;
+    border-radius: 16px;
+    background: #fffbf5;
+    border-color: #f0e6d6;
+  }
+
+  .radar-chart {
+    max-width: 200px;
+    height: 156px;
+  }
+
+  .radar-head strong {
+    color: #1c1917;
+  }
+
+  .radar-head span {
+    color: #78716c;
+  }
+
+  .radar-legend-item {
+    color: #57534e;
+  }
+
+  .radar-legend-item strong {
+    color: #1c1917;
+  }
+
+  .message-card {
+    padding: 14px;
+    border-radius: 0;
+    background: #ffffff;
+    border: none;
+    border-bottom: 1px solid #f0e6d6;
+    box-shadow: none;
+  }
+
+  .message-head-left strong {
+    color: #1c1917;
+  }
+
+  .messages {
+    gap: 14px;
+    max-height: none;
+    padding-right: 0;
+  }
+
+  .avatar {
+    width: 42px;
+    height: 42px;
+    border-radius: 14px;
+    font-size: 15px;
+  }
+
+  .bubble {
+    max-width: calc(100% - 52px);
+    padding: 12px 14px;
+    border-radius: 16px;
+    background: #faf8f5;
+    border-color: #f0e6d6;
+    color: #1c1917;
+  }
+
+  .message-user .bubble {
+    background: linear-gradient(135deg, #eff6ff, #dbeafe);
+    border-color: #bfdbfe;
+  }
+
+  .composer {
+    margin-top: 14px;
+    padding-top: 14px;
+    border-top-color: #f0e6d6;
+  }
+
+  .tip {
+    text-align: left;
+    color: #78716c;
+  }
+
+  .history-panel {
+    display: none;
+  }
+
   .fortune-summary-grid {
     grid-template-columns: 1fr;
   }
 
+  /* === Fortune chart - fit on screen === */
   .fortune-composite {
     grid-template-columns: 1fr;
   }
@@ -3546,9 +5350,83 @@ onMounted(() => {
     overflow: hidden;
   }
 
-  .chart-table-head,
-  .chart-table-row {
-    grid-template-columns: 84px repeat(4, minmax(0, 1fr));
+  /* Fortune chart table - compact to fit */
+  .fortune-chart-head,
+  .fortune-chart-row {
+    grid-template-columns: 48px repeat(6, minmax(0, 1fr));
+  }
+
+  .fortune-chart-label,
+  .fortune-chart-cell {
+    min-height: 42px;
+    padding: 6px 3px;
+    font-size: 11px;
+  }
+
+  .fortune-chart-label {
+    color: #b45309;
+    background: rgba(255, 255, 255, 0.7);
+    border-color: #f0e6d6;
+    font-size: 10px;
+  }
+
+  .fortune-chart-cell {
+    border-color: #f0e6d6;
+  }
+
+  .fortune-chart-head {
+    background: rgba(180, 83, 9, 0.08);
+  }
+
+  .fortune-chart-head span {
+    border-color: #f0e6d6;
+    color: #b45309;
+    font-size: 10px;
+  }
+
+  /* Fortune track - more items visible */
+  .fortune-track-card {
+    min-width: 56px;
+    padding: 6px 4px;
+    gap: 2px;
+    border-color: #f0e6d6;
+    background: #fff;
+    color: #78716c;
+  }
+
+  .fortune-track-card strong {
+    font-size: 17px;
+    color: #1c1917;
+  }
+
+  .fortune-track-card--active {
+    border-color: rgba(180, 83, 9, 0.28);
+    background: linear-gradient(180deg, #fffbf5, #fff);
+    box-shadow: 0 4px 10px rgba(180, 83, 9, 0.08);
+  }
+
+  .fortune-track-meta,
+  .fortune-track-sub,
+  .fortune-track-title {
+    color: #b45309;
+    font-size: 10px;
+  }
+
+  .fortune-track-strip {
+    gap: 4px;
+  }
+
+  .fortune-track-panel {
+    padding: 12px;
+    border-color: #f0e6d6;
+    background: linear-gradient(180deg, #fffbf5, #fff);
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.04);
+  }
+
+  .fortune-chart-panel {
+    border-color: #f0e6d6;
+    background: linear-gradient(180deg, #fffbf5, #fff);
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.04);
   }
 
   .inline-grid--two,
@@ -3564,37 +5442,619 @@ onMounted(() => {
   .radar-legend {
     grid-template-columns: 1fr;
   }
+
+  .bazi-form-dialog :deep(.el-dialog) {
+    width: 100vw !important;
+    max-width: 100vw !important;
+    min-height: 100dvh;
+    margin: 0 !important;
+    border-radius: 0 !important;
+    background: #faf8f5;
+  }
+
+  .bazi-form-dialog :deep(.el-dialog__header) {
+    display: none;
+  }
+
+  .bazi-form-dialog :deep(.el-dialog__body) {
+    padding: 24px 24px 12px;
+    background: #faf8f5;
+  }
+
+  .bazi-form-dialog :deep(.el-dialog__footer) {
+    display: none;
+    padding: 10px 16px calc(16px + env(safe-area-inset-bottom, 0px));
+    background: #faf8f5;
+  }
+
+  .mobile-create-sheet {
+    display: flex;
+    flex-direction: column;
+    gap: 28px;
+    position: relative;
+    min-height: calc(100dvh - 36px);
+    color: #1c1917;
+  }
+
+  .mobile-create-close {
+    position: absolute;
+    top: 0;
+    right: 0;
+    width: 36px;
+    height: 36px;
+    border: none;
+    border-radius: 10px;
+    background: transparent;
+    color: #78716c;
+    font-size: 24px;
+    line-height: 1;
+  }
+
+  .mobile-create-hero {
+    padding-top: 6px;
+  }
+
+  .mobile-create-hero h2 {
+    margin: 0;
+    font-size: 26px;
+    line-height: 1.15;
+    font-weight: 700;
+    color: #1c1917;
+  }
+
+  .mobile-create-hero p {
+    margin: 12px 0 0;
+    max-width: 300px;
+    font-size: 15px;
+    line-height: 1.75;
+    color: #78716c;
+  }
+
+  .mobile-create-card {
+    padding: 22px 18px 20px;
+    border-radius: 20px;
+    background: #ffffff;
+    border: 1px solid #f0e6d6;
+  }
+
+  .mobile-create-card__title {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 20px;
+    color: #1c1917;
+    font-size: 18px;
+  }
+
+  .mobile-create-card__bar {
+    width: 3px;
+    height: 18px;
+    border-radius: 999px;
+    background: linear-gradient(180deg, #d97706 0%, #b45309 100%);
+  }
+
+  .mobile-create-field {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin-bottom: 18px;
+  }
+
+  .mobile-create-field label {
+    font-size: 14px;
+    font-weight: 600;
+    color: #57534e;
+  }
+
+  .mobile-name-input :deep(.el-input__inner) {
+    font-size: 16px !important;
+  }
+
+  .mobile-create-field :deep(.el-input__inner) {
+    font-size: 16px !important;
+  }
+
+  .mobile-create-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 12px;
+  }
+
+  .mobile-date-picker {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    height: 52px;
+    padding: 0 16px;
+    border-radius: 14px;
+    border: 1px solid #e7e0d6;
+    background: #fffbf5;
+    cursor: pointer;
+    transition: border-color 0.2s ease;
+  }
+
+  .mobile-date-picker:active {
+    border-color: #b45309;
+  }
+
+  .mobile-date-picker__value {
+    font-size: 16px;
+    color: #1c1917;
+    font-weight: 500;
+  }
+
+  .mobile-date-picker__icon {
+    width: 20px;
+    height: 20px;
+    color: #a8a29e;
+    flex-shrink: 0;
+  }
+
+  /* 日期选择器弹窗 */
+  .mobile-picker-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 9999;
+    background: rgba(0, 0, 0, 0.4);
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+  }
+
+  .mobile-picker-sheet {
+    width: 100%;
+    max-width: 500px;
+    background: #fff;
+    border-radius: 20px 20px 0 0;
+    overflow: hidden;
+  }
+
+  .mobile-picker-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 16px 20px;
+    border-bottom: 1px solid #f0e6d6;
+  }
+
+  .mobile-picker-header__btn {
+    border: none;
+    background: transparent;
+    font-size: 16px;
+    color: #78716c;
+    cursor: pointer;
+    padding: 4px 8px;
+  }
+
+  .mobile-picker-header__btn--confirm {
+    color: #b45309;
+    font-weight: 600;
+  }
+
+  .mobile-picker-header__title {
+    font-size: 16px;
+    color: #1c1917;
+  }
+
+  .mobile-picker-body {
+    display: flex;
+    position: relative;
+    height: 260px;
+    padding: 0 8px;
+  }
+
+  .mobile-picker-indicator {
+    position: absolute;
+    left: 16px;
+    right: 16px;
+    top: 50%;
+    transform: translateY(-50%);
+    height: 44px;
+    border-radius: 12px;
+    background: rgba(180, 83, 9, 0.06);
+    pointer-events: none;
+    border: 1px solid rgba(180, 83, 9, 0.1);
+  }
+
+  .mobile-picker-column {
+    flex: 1;
+    overflow-y: scroll;
+    scroll-snap-type: y mandatory;
+    -webkit-overflow-scrolling: touch;
+    text-align: center;
+    position: relative;
+    z-index: 1;
+  }
+
+  .mobile-picker-column__pad {
+    height: 108px;
+  }
+
+  .mobile-picker-column__item {
+    height: 44px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 17px;
+    color: #a8a29e;
+    scroll-snap-align: center;
+    cursor: pointer;
+    transition: all 0.15s ease;
+    border-radius: 10px;
+  }
+
+  .mobile-picker-column__item--active {
+    color: #1c1917;
+    font-weight: 600;
+    font-size: 18px;
+  }
+
+  .picker-fade-enter-active,
+  .picker-fade-leave-active {
+    transition: opacity 0.25s ease;
+  }
+  .picker-fade-enter-active .mobile-picker-sheet,
+  .picker-fade-leave-active .mobile-picker-sheet {
+    transition: transform 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+  .picker-fade-enter-from {
+    opacity: 0;
+  }
+  .picker-fade-enter-from .mobile-picker-sheet {
+    transform: translateY(100%);
+  }
+  .picker-fade-leave-to {
+    opacity: 0;
+  }
+  .picker-fade-leave-to .mobile-picker-sheet {
+    transform: translateY(100%);
+  }
+
+  .mobile-picker-column--single {
+    max-width: 260px;
+    margin: 0 auto;
+  }
+
+  .mobile-picker-column__item .hour-label {
+    font-weight: 600;
+    font-size: 17px;
+  }
+
+  .mobile-picker-column__item .hour-desc {
+    font-size: 12px;
+    color: #a8a29e;
+    margin-left: 10px;
+  }
+
+  .mobile-picker-column__item--active .hour-desc {
+    color: #b45309;
+  }
+
+  .mobile-gender-toggle {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 12px;
+  }
+
+  .mobile-gender-button {
+    height: 50px;
+    border-radius: 14px;
+    border: 1px solid #e7e0d6;
+    background: #fffbf5;
+    color: #57534e;
+    font-size: 18px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    transition: all 0.2s ease;
+  }
+
+  .mobile-gender-button--active {
+    border-color: #d97706;
+    background: rgba(217, 119, 6, 0.08);
+    color: #b45309;
+    box-shadow: inset 0 0 0 1px rgba(217, 119, 6, 0.2);
+  }
+
+  .mobile-submit-button {
+    width: 100%;
+    height: 56px;
+    margin-top: 6px;
+    border: none;
+    border-radius: 16px;
+    background: linear-gradient(180deg, #d97706 0%, #b45309 100%);
+    color: #fff;
+    font-size: 16px;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    box-shadow: 0 8px 20px rgba(180, 83, 9, 0.2);
+  }
+
+  .mobile-submit-button:active {
+    transform: scale(0.98);
+  }
+
+  .mobile-submit-button:disabled {
+    opacity: 0.7;
+  }
+
+  .desktop-create-form {
+    display: none;
+  }
+
+  .form-card {
+    background: #fffbf5;
+    border-color: #f0e6d6;
+  }
+
+  .form-card-head strong {
+    color: #1c1917;
+  }
+
+  .form-card-head span {
+    color: #78716c;
+  }
+
+  .bazi-form :deep(.el-form-item__label) {
+    color: #57534e;
+  }
+
+  .bazi-form :deep(.el-input__wrapper),
+  .bazi-form :deep(.el-select__wrapper) {
+    background: #fffbf5;
+    min-height: 52px;
+    border-radius: 14px;
+    box-shadow: 0 0 0 1px #e7e0d6 inset !important;
+  }
+
+  .bazi-form :deep(.el-input__inner),
+  .bazi-form :deep(.el-select__placeholder),
+  .bazi-form :deep(.el-select__selected-item),
+  .bazi-form :deep(.el-textarea__inner) {
+    color: #1c1917;
+  }
+
+  .wide-radio-group :deep(.el-radio-button__inner) {
+    background: #fffbf5;
+    color: #57534e;
+    border-color: #e7e0d6;
+    box-shadow: none;
+  }
+
+  .mobile-create-sheet :deep(.el-input__wrapper),
+  .mobile-create-sheet :deep(.el-select__wrapper) {
+    min-height: 52px;
+    border-radius: 14px;
+    background: #fffbf5;
+    box-shadow: 0 0 0 1px #e7e0d6 inset !important;
+  }
+
+  .mobile-create-sheet :deep(.el-input__inner),
+  .mobile-create-sheet :deep(.el-select__placeholder),
+  .mobile-create-sheet :deep(.el-select__selected-item) {
+    color: #1c1917;
+    font-size: 16px;
+  }
+
+  /* Mobile chart card styling overrides */
+  .chart-badge {
+    background: linear-gradient(135deg, #d97706, #b45309);
+  }
+
+  :deep(.cell-tag) {
+    background: rgba(180, 83, 9, 0.08);
+    color: #b45309;
+  }
+
+  .chart-toggle {
+    color: #b45309 !important;
+  }
+
+  .analysis-progress {
+    border-color: #fde8c8;
+    background: linear-gradient(135deg, #fffbf5, #fef9f0);
+  }
+
+  .progress-head {
+    color: #b45309;
+  }
+
+  .progress-icon {
+    background: rgba(180, 83, 9, 0.08);
+    svg {
+      color: #d97706;
+    }
+  }
+
+  .loading-dots span {
+    background: #d97706;
+  }
+
+  .empty-card {
+    background: linear-gradient(180deg, #fffbf5, #fff);
+    border-color: #fde8c8;
+    border-radius: 14px;
+  }
+
+  .empty-icon {
+    color: #fde8c8;
+  }
+
+  .empty-title {
+    color: #b45309;
+  }
+
+  .empty-card > p {
+    color: #78716c;
+  }
+
+  .summary-tags :deep(.el-tag) {
+    background: rgba(180, 83, 9, 0.06);
+    border-color: rgba(180, 83, 9, 0.15);
+    color: #b45309;
+  }
 }
 
 @media (max-width: 560px) {
-  .compact-pillars {
-    grid-template-columns: 1fr;
+  .pillars {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 3px;
   }
 
-  .chart-table {
-    overflow-x: auto;
+  .compact-pillars {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 
   .chart-table-head,
   .chart-table-row {
-    min-width: 560px;
+    grid-template-columns: 44px repeat(4, minmax(0, 1fr));
   }
 
-  .fortune-section {
-    overflow-x: auto;
-  }
-
-  .fortune-table {
-    min-width: 420px;
-  }
-
-  .fortune-chart-panel {
-    overflow-x: auto;
+  .chart-table-cell {
+    padding: 6px 2px;
+    font-size: 10px;
   }
 
   .fortune-chart-head,
   .fortune-chart-row {
-    min-width: 680px;
+    grid-template-columns: 40px repeat(6, minmax(0, 1fr));
   }
+
+  .fortune-chart-label,
+  .fortune-chart-cell {
+    padding: 4px 2px;
+    font-size: 10px;
+  }
+
+  .fortune-track-card {
+    min-width: 48px;
+    padding: 5px 3px;
+  }
+
+  .fortune-track-card strong {
+    font-size: 15px;
+  }
+
+  .fortune-track-meta {
+    font-size: 9px;
+  }
+}
+
+/* ===== 移动端删除确认弹窗（底部 Action Sheet） ===== */
+.mobile-confirm-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.45);
+  -webkit-backdrop-filter: blur(4px);
+  backdrop-filter: blur(4px);
+}
+
+.mobile-confirm-sheet {
+  width: 100%;
+  max-width: 420px;
+  padding: 12px 20px 28px;
+  background: #fff;
+  border-radius: 20px 20px 0 0;
+  text-align: center;
+  animation: mobileConfirmSlideUp 0.3s cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+@keyframes mobileConfirmSlideUp {
+  from { transform: translateY(100%); }
+  to   { transform: translateY(0); }
+}
+
+.mobile-confirm-sheet__handle {
+  width: 36px;
+  height: 4px;
+  margin: 0 auto 16px;
+  border-radius: 2px;
+  background: #d1d5db;
+}
+
+.mobile-confirm-icon {
+  margin-bottom: 14px;
+}
+
+.mobile-confirm-title {
+  margin: 0 0 6px;
+  font-size: 18px;
+  font-weight: 700;
+  color: #1f2937;
+  line-height: 1.4;
+}
+
+.mobile-confirm-desc {
+  margin: 0 0 24px;
+  font-size: 14px;
+  color: #6b7280;
+  line-height: 1.5;
+}
+
+.mobile-confirm-actions {
+  display: flex;
+  gap: 12px;
+}
+
+.mobile-confirm-btn {
+  flex: 1;
+  height: 48px;
+  border: none;
+  border-radius: 12px;
+  font-size: 16px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.mobile-confirm-btn--cancel {
+  background: #f3f4f6;
+  color: #374151;
+}
+
+.mobile-confirm-btn--cancel:active {
+  background: #e5e7eb;
+  transform: scale(0.97);
+}
+
+.mobile-confirm-btn--danger {
+  background: #ef4444;
+  color: #fff;
+}
+
+.mobile-confirm-btn--danger:active {
+  background: #dc2626;
+  transform: scale(0.97);
+}
+
+/* 弹窗过渡动画 */
+.mobile-confirm-enter-active,
+.mobile-confirm-leave-active {
+  transition: opacity 0.25s ease;
+}
+
+.mobile-confirm-enter-active .mobile-confirm-sheet,
+.mobile-confirm-leave-active .mobile-confirm-sheet {
+  transition: transform 0.3s cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+.mobile-confirm-enter-from,
+.mobile-confirm-leave-to {
+  opacity: 0;
+}
+
+.mobile-confirm-enter-from .mobile-confirm-sheet,
+.mobile-confirm-leave-to .mobile-confirm-sheet {
+  transform: translateY(100%);
 }
 </style>

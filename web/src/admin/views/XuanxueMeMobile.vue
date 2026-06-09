@@ -1,0 +1,291 @@
+<template>
+  <div class="mobile-me-page">
+    <section class="mobile-me-hero">
+      <el-avatar :key="avatarUrl || 'mobile-me-avatar-empty'" :size="56" :src="avatarUrl || undefined" class="mobile-me-avatar">
+        {{ profile.nickname?.slice(0, 1) || '?' }}
+      </el-avatar>
+      <div class="mobile-me-summary">
+        <span class="mobile-me-eyebrow">我的</span>
+        <h1>{{ profile.nickname || '玄学世界用户' }}</h1>
+        <p>{{ profile.email || '未绑定邮箱' }}</p>
+      </div>
+    </section>
+
+    <section class="mobile-me-panel">
+      <div class="mobile-me-panel-head">
+        <strong>玄学世界额度</strong>
+      </div>
+      <div class="mobile-me-quota-grid">
+        <div class="mobile-me-quota-card">
+          <span>排盘总额度</span>
+          <strong>{{ quota.chartUsed }} / {{ quota.chartLimit || '∞' }}</strong>
+        </div>
+        <div class="mobile-me-quota-card">
+          <span>追问总额度</span>
+          <strong>{{ quota.followupUsed }} / {{ quota.followupLimit || '∞' }}</strong>
+        </div>
+      </div>
+    </section>
+
+    <section class="mobile-me-panel">
+      <div class="mobile-me-panel-head">
+        <strong>账号信息</strong>
+      </div>
+      <div class="mobile-me-info-list">
+        <div class="mobile-me-info-item">
+          <span>昵称</span>
+          <strong>{{ profile.nickname || '-' }}</strong>
+        </div>
+        <div class="mobile-me-info-item">
+          <span>邮箱</span>
+          <strong>{{ profile.email || '-' }}</strong>
+        </div>
+        <div class="mobile-me-info-item">
+          <span>角色</span>
+          <strong>{{ profile.roleName || '普通用户' }}</strong>
+        </div>
+      </div>
+    </section>
+
+    <section class="mobile-me-panel">
+      <div class="mobile-me-panel-head">
+        <strong>快捷操作</strong>
+      </div>
+      <div class="mobile-me-actions">
+        <RouterLink to="/admin/profile-mobile" class="mobile-me-action">
+          <div>
+            <strong>个人信息</strong>
+            <span>修改昵称、头像等资料</span>
+          </div>
+          <em>进入</em>
+        </RouterLink>
+        <RouterLink to="/admin/change-password-mobile" class="mobile-me-action">
+          <div>
+            <strong>修改密码</strong>
+            <span>更新登录密码</span>
+          </div>
+          <em>进入</em>
+        </RouterLink>
+        <RouterLink to="/admin/my-quota-mobile" class="mobile-me-action">
+          <div>
+            <strong>额度详情</strong>
+            <span>查看额度明细与兑换卡密</span>
+          </div>
+          <em>进入</em>
+        </RouterLink>
+      </div>
+    </section>
+
+    <MobileXuanxueTabBar />
+  </div>
+</template>
+
+<script setup>
+import { onMounted, ref, computed } from 'vue'
+import { ElMessage } from 'element-plus'
+import { getMyQuota, getProfile } from '../../api'
+import MobileXuanxueTabBar from '../../components/MobileXuanxueTabBar.vue'
+
+const profile = ref({ nickname: '', email: '', roleName: '', avatar: '' })
+const quota = ref({ chartLimit: 0, followupLimit: 0, chartUsed: 0, followupUsed: 0 })
+
+const avatarUrl = computed(() => {
+  const url = profile.value.avatar
+  if (!url) return ''
+  if (url.startsWith('http')) return url
+  if (url.startsWith('/api')) return url
+  if (url.startsWith('/uploads')) return url
+  return `/api${url}`
+})
+
+const loadData = async () => {
+  try {
+    const [profileRes, quotaRes] = await Promise.all([getProfile(), getMyQuota()])
+    if (profileRes.code === 200) {
+      profile.value = {
+        nickname: profileRes.data.nickname || '',
+        email: profileRes.data.email || '',
+        roleName: profileRes.data.role?.display_name || '',
+        avatar: profileRes.data.avatar || '',
+      }
+    }
+    if (quotaRes.code === 200) {
+      quota.value = quotaRes.data
+    }
+  } catch (error) {
+    ElMessage.error(error.message || '加载账号信息失败')
+  }
+}
+
+onMounted(loadData)
+</script>
+
+<style scoped>
+.mobile-me-page {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.mobile-me-hero {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 20px;
+  border-radius: 20px;
+  background: linear-gradient(135deg, #fef9f0 0%, #fef3e2 40%, #fde8c8 100%);
+  border: 1px solid #f5d9a8;
+  box-shadow: 0 8px 24px rgba(201, 169, 110, 0.1);
+}
+
+.mobile-me-avatar {
+  background: rgba(180, 83, 9, 0.08) !important;
+  color: #b45309 !important;
+  font-size: 22px;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.mobile-me-summary {
+  min-width: 0;
+}
+
+.mobile-me-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: rgba(180, 83, 9, 0.08);
+  color: #b45309;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.mobile-me-summary h1 {
+  margin: 8px 0 6px;
+  color: #1c1917;
+  font-size: 22px;
+  line-height: 1.2;
+}
+
+.mobile-me-summary p {
+  margin: 0;
+  color: #78716c;
+  font-size: 13px;
+}
+
+.mobile-me-panel {
+  padding: 18px;
+  border-radius: 20px;
+  background: #ffffff;
+  border: 1px solid #f0e6d6;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.04);
+}
+
+.mobile-me-panel-head {
+  margin-bottom: 14px;
+}
+
+.mobile-me-panel-head strong {
+  color: #1c1917;
+  font-size: 16px;
+}
+
+.mobile-me-quota-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.mobile-me-quota-card {
+  padding: 14px;
+  border-radius: 14px;
+  background: #fffbf5;
+  border: 1px solid #f0e6d6;
+}
+
+.mobile-me-quota-card span {
+  display: block;
+  color: #78716c;
+  font-size: 12px;
+  margin-bottom: 8px;
+}
+
+.mobile-me-quota-card strong {
+  color: #b45309;
+  font-size: 16px;
+}
+
+.mobile-me-info-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.mobile-me-info-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: #fffbf5;
+  border: 1px solid #f0e6d6;
+}
+
+.mobile-me-info-item span {
+  color: #78716c;
+  font-size: 12px;
+}
+
+.mobile-me-info-item strong {
+  color: #1c1917;
+  font-size: 13px;
+  text-align: right;
+}
+
+.mobile-me-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.mobile-me-action {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: #fffbf5;
+  border: 1px solid #f0e6d6;
+  text-decoration: none;
+  transition: all 0.2s ease;
+}
+
+.mobile-me-action:active {
+  transform: scale(0.98);
+}
+
+.mobile-me-action strong {
+  display: block;
+  color: #1c1917;
+  font-size: 14px;
+  margin-bottom: 4px;
+}
+
+.mobile-me-action span {
+  display: block;
+  color: #78716c;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.mobile-me-action em {
+  flex-shrink: 0;
+  font-style: normal;
+  color: #b45309;
+  font-size: 12px;
+  font-weight: 700;
+}
+</style>

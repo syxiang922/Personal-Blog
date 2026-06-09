@@ -42,7 +42,7 @@
     </aside>
 
     <div class="main-area">
-      <header class="admin-header">
+      <header v-if="!shouldUseMobileXuanxueLayout" class="admin-header">
         <div class="header-left">
           <el-button :icon="collapsed ? Expand : Fold" text @click="collapsed = !collapsed" class="collapse-btn" />
           <el-breadcrumb separator="/">
@@ -56,7 +56,7 @@
           </router-link>
           <el-dropdown @command="handleDropdown" trigger="hover">
             <span class="avatar-trigger">
-              <el-avatar :size="32" :src="user?.avatar || undefined" class="user-avatar">
+              <el-avatar :key="avatarUrl || 'admin-layout-avatar-empty'" :size="32" :src="avatarUrl || undefined" class="user-avatar">
                 {{ user?.nickname?.charAt(0) || '?' }}
               </el-avatar>
             </span>
@@ -79,15 +79,19 @@
           </el-dropdown>
         </div>
       </header>
-      <main class="admin-main">
-        <router-view />
+      <main :class="['admin-main', { 'admin-main--mobile-xuanxue': shouldUseMobileXuanxueLayout }]">
+        <router-view v-slot="{ Component }">
+          <keep-alive :include="cachedViews">
+            <component :is="Component" />
+          </keep-alive>
+        </router-view>
       </main>
     </div>
   </div>
 </template>
 
 <script setup>
-import { ref, computed, onMounted, markRaw } from 'vue'
+import { ref, computed, onMounted, onBeforeUnmount, markRaw } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useRouter, useRoute } from 'vue-router'
 import { useUserStore } from '../stores/user'
@@ -105,6 +109,8 @@ const iconMap = markRaw({
 
 const Menu = MenuIcon
 
+const cachedViews = ['AdminBazi']
+
 const router = useRouter()
 const route = useRoute()
 const userStore = useUserStore()
@@ -112,8 +118,34 @@ const { user } = storeToRefs(userStore)
 const collapsed = ref(false)
 const permissions = ref([])
 const menus = ref([])
+const isMobileViewport = ref(false)
 
 const activeMenu = computed(() => route.path)
+
+const avatarUrl = computed(() => {
+  const url = user.value?.avatar
+  if (!url) return ''
+  if (url.startsWith('http')) return url
+  if (url.startsWith('/api')) return url
+  if (url.startsWith('/uploads')) return url
+  return `/api${url}`
+})
+
+const isMobileXuanxueRoute = computed(() => [
+  '/admin/xuanxue-home',
+  '/admin/bazi',
+  '/admin/bazi/create',
+  '/admin/meihua',
+  '/admin/liuyao',
+  '/admin/ziwei',
+  '/admin/xuanxue-history',
+  '/admin/xuanxue-me',
+  '/admin/profile-mobile',
+  '/admin/change-password-mobile',
+  '/admin/my-quota-mobile',
+].includes(route.path))
+
+const shouldUseMobileXuanxueLayout = computed(() => isMobileViewport.value && isMobileXuanxueRoute.value)
 
 const isExternal = (path) => /^https?:\/\//.test(path)
 
@@ -239,9 +271,21 @@ const handleDropdown = (cmd) => {
   if (cmd === 'quota') return router.push('/admin/my-quota')
 }
 
+const syncViewport = () => {
+  if (typeof window === 'undefined') return
+  isMobileViewport.value = window.innerWidth <= 768
+}
+
 onMounted(() => {
+  syncViewport()
+  window.addEventListener('resize', syncViewport)
   loadPermissions()
   loadMenus()
+})
+
+onBeforeUnmount(() => {
+  if (typeof window === 'undefined') return
+  window.removeEventListener('resize', syncViewport)
 })
 </script>
 
@@ -425,5 +469,45 @@ onMounted(() => {
   flex: 1;
   padding: 24px;
   overflow-y: auto;
+}
+
+@media (max-width: 768px) {
+  .admin-layout,
+  .main-area,
+  .admin-main,
+  .admin-main--mobile-xuanxue {
+    background: #faf8f5;
+  }
+
+  .sidebar {
+    display: none;
+  }
+
+  .admin-header {
+    height: auto;
+    min-height: 56px;
+    padding: 12px 16px;
+  }
+
+  .header-left {
+    display: none;
+  }
+
+  .header-right {
+    width: 100%;
+    justify-content: flex-end;
+  }
+
+  .front-link {
+    display: none;
+  }
+
+  .admin-main {
+    padding: 16px;
+  }
+
+  .admin-main--mobile-xuanxue {
+    padding: 16px 16px 88px;
+  }
 }
 </style>

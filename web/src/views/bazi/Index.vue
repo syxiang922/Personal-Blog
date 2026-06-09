@@ -398,6 +398,7 @@
 import { ref, computed } from 'vue'
 import { calculateBazi, getBaziHistory, getBaziHistoryDetail, deleteBaziHistory } from '../../api'
 import { ElMessage, ElMessageBox } from 'element-plus'
+import { showQuotaDialog as openQuotaShopDialog } from '../../utils/quotaDialog'
 
 const CARD_SHOP_URL = 'https://www.kufaka.com/shop/U94VUKO5'
 
@@ -466,7 +467,7 @@ async function handleCalculate() {
   try {
     const res = await calculateBazi(form.value)
     if (res.code === 200) { result.value = res.data; activeTab.value = 'result'; ElMessage.success('排盘成功') }
-    else if (/额度|429|上限/.test(res.msg)) { showQuotaDialog(res.msg) }
+    else if (/额度|429|上限/.test(res.msg)) { openQuotaShopDialog(res.msg) }
     else ElMessage.error(res.msg)
   } finally { loading.value = false }
 }

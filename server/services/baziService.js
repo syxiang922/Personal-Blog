@@ -14,18 +14,24 @@ function parseAiSession(value) {
 
 function normalizeAiSession(session) {
   if (!session || typeof session !== 'object') return null;
-    return {
-      sourcePrompt: typeof session.sourcePrompt === 'string' ? session.sourcePrompt : '',
-      pillars: session.pillars && typeof session.pillars === 'object' ? session.pillars : {},
-      shishen: session.shishen && typeof session.shishen === 'object' ? session.shishen : {},
-      canggan: session.canggan && typeof session.canggan === 'object' ? session.canggan : {},
-      shensha: session.shensha && typeof session.shensha === 'object' ? session.shensha : {},
-      nayin: session.nayin && typeof session.nayin === 'object' ? session.nayin : {},
-      wuxingProfile: session.wuxingProfile && typeof session.wuxingProfile === 'object' ? session.wuxingProfile : {},
-      dayMaster: typeof session.dayMaster === 'string' ? session.dayMaster : '',
-      pattern: typeof session.pattern === 'string' ? session.pattern : '',
-      usefulGod: typeof session.usefulGod === 'string' ? session.usefulGod : '',
+  return {
+    sourcePrompt: typeof session.sourcePrompt === 'string' ? session.sourcePrompt : '',
+    pillars: session.pillars && typeof session.pillars === 'object' ? session.pillars : {},
+    shishen: session.shishen && typeof session.shishen === 'object' ? session.shishen : {},
+    canggan: session.canggan && typeof session.canggan === 'object' ? session.canggan : {},
+    shensha: session.shensha && typeof session.shensha === 'object' ? session.shensha : {},
+    kongwang: session.kongwang && typeof session.kongwang === 'object' ? session.kongwang : {},
+    nayin: session.nayin && typeof session.nayin === 'object' ? session.nayin : {},
+    wuxingProfile: session.wuxingProfile && typeof session.wuxingProfile === 'object' ? session.wuxingProfile : {},
+    dayMaster: typeof session.dayMaster === 'string' ? session.dayMaster : '',
+    patternType: typeof session.patternType === 'string' ? session.patternType : '',
+    strongWeakType: typeof session.strongWeakType === 'string' ? session.strongWeakType : '',
+    pattern: typeof session.pattern === 'string' ? session.pattern : '',
+    usefulGod: typeof session.usefulGod === 'string' ? session.usefulGod : '',
     avoidGod: typeof session.avoidGod === 'string' ? session.avoidGod : '',
+    xiaoyun: session.xiaoyun && typeof session.xiaoyun === 'object' ? session.xiaoyun : null,
+    dayun: Array.isArray(session.dayun) ? session.dayun : [],
+    liuNian: Array.isArray(session.liuNian) ? session.liuNian : [],
     wuxingSummary: Array.isArray(session.wuxingSummary) ? session.wuxingSummary.slice(0, 20) : [],
     chartData: session.chartData && typeof session.chartData === 'object' ? session.chartData : {},
     displayMessages: Array.isArray(session.displayMessages)
@@ -210,6 +216,52 @@ function buildShiShenFromBazi(bazi) {
   return result;
 }
 
+const PATTERN_LABEL_MAP = {
+  正官: '正官格',
+  七杀: '七杀格',
+  正财: '正财格',
+  偏财: '偏财格',
+  正印: '正印格',
+  偏印: '偏印格',
+  食神: '食神格',
+  伤官: '伤官格',
+  比肩: '建禄格',
+  劫财: '月劫格',
+};
+
+const EIGHT_PATTERN_GODS = new Set(['正官', '七杀', '正财', '偏财', '正印', '偏印', '食神', '伤官']);
+
+function derivePatternType(bazi) {
+  const dayGan = bazi?.day?.gan;
+  const monthZhi = bazi?.month?.zhi;
+  if (!dayGan || !monthZhi) return '';
+
+  const monthHiddenGans = ZHI_CANGGAN[monthZhi] || [];
+  if (!monthHiddenGans.length) return '';
+
+  const hiddenGods = monthHiddenGans.map(gan => getShiShen(dayGan, gan)).filter(Boolean);
+  const visibleGods = ['year', 'month', 'hour']
+    .map(pos => getShiShen(dayGan, bazi?.[pos]?.gan))
+    .filter(Boolean);
+
+  const primaryGod = hiddenGods[0] || '';
+
+  if (EIGHT_PATTERN_GODS.has(primaryGod)) {
+    return PATTERN_LABEL_MAP[primaryGod] || '';
+  }
+
+  const matchedVisibleGod = hiddenGods.find(god => EIGHT_PATTERN_GODS.has(god) && visibleGods.includes(god));
+  if (matchedVisibleGod) {
+    return PATTERN_LABEL_MAP[matchedVisibleGod] || '';
+  }
+
+  if (primaryGod === '比肩' || primaryGod === '劫财') {
+    return PATTERN_LABEL_MAP[primaryGod] || '';
+  }
+
+  return '';
+}
+
 function buildStructuredSourceData(sourceData = {}) {
   const bazi = sourceData.bazi || {};
   const shiShen = sourceData.shiShen || buildShiShenFromBazi(bazi);
@@ -252,6 +304,7 @@ function buildFallbackStructuredResult(sourceData = {}) {
   const bazi = compact.bazi || {};
   const shiShen = compact.shiShen || {};
   const wuxing = compact.wuxing || {};
+  const patternType = derivePatternType(sourceData.bazi || {});
   const pillars = {
     year: `${bazi.year?.gan || ''}${bazi.year?.zhi || ''}`,
     month: `${bazi.month?.gan || ''}${bazi.month?.zhi || ''}`,
@@ -300,6 +353,8 @@ function buildFallbackStructuredResult(sourceData = {}) {
       hour: bazi.hour?.nayin || '',
     },
     dayMaster: bazi.day?.gan || '',
+    patternType,
+    strongWeakType: wuxing.pattern || '',
     pattern: wuxing.pattern || '',
     usefulGod: wuxing.yongShen || '',
     avoidGod: wuxing.jiShen || '',
@@ -348,6 +403,11 @@ function analyzeWuXing(bazi) {
   const MONTH_BRANCH_WEIGHT = 2.2;
   const CANGGAN_WEIGHT = 0.3;
   const MONTH_CANGGAN_WEIGHT = 0.45;
+  const SUPPORT_GAN_WEIGHT = 1;
+  const SUPPORT_ZHI_WEIGHT = 0.9;
+  const SUPPORT_MONTH_ZHI_WEIGHT = 1.8;
+  const SUPPORT_CANGGAN_WEIGHT = 0.25;
+  const SUPPORT_MONTH_CANGGAN_WEIGHT = 0.35;
 
   ['year', 'month', 'day', 'hour'].forEach(pos => {
     const gWx = GAN_WUXING[bazi[pos].gan];
@@ -372,9 +432,56 @@ function analyzeWuXing(bazi) {
   const woSheng = { '木': '火', '火': '土', '土': '金', '金': '水', '水': '木' };
   const keWo = { '木': '金', '火': '水', '土': '木', '金': '火', '水': '土' };
   const woKe = { '木': '土', '火': '金', '土': '水', '金': '木', '水': '火' };
+  const supportElements = new Set([dayWx, shengWo[dayWx]]);
+  const drainElements = new Set([woSheng[dayWx], woKe[dayWx], keWo[dayWx]]);
+  let supportScore = 0;
+  let drainScore = 0;
 
-  const strength = count[dayWx] + count[shengWo[dayWx]];
-  const weakness = count[keWo[dayWx]] + count[woSheng[dayWx]];
+  function addScore(element, weight) {
+    if (!element || !weight) return;
+    if (supportElements.has(element)) supportScore += weight;
+    if (drainElements.has(element)) drainScore += weight;
+  }
+
+  ['year', 'month', 'day', 'hour'].forEach(pos => {
+    const pillar = bazi[pos];
+    const branch = pillar.zhi;
+    const ganElement = GAN_WUXING[pillar.gan];
+    const branchElement = ZHI_WUXING[branch];
+    const zhiWeight = pos === 'month' ? SUPPORT_MONTH_ZHI_WEIGHT : SUPPORT_ZHI_WEIGHT;
+    const hiddenWeight = pos === 'month' ? SUPPORT_MONTH_CANGGAN_WEIGHT : SUPPORT_CANGGAN_WEIGHT;
+
+    addScore(ganElement, SUPPORT_GAN_WEIGHT);
+
+    // 新派修正：辰丑为湿土，对戊己土不作帮根论，不能按普通土根助身。
+    const wetEarthBlocksRoot = dayWx === '土' && (branch === '辰' || branch === '丑');
+    if (!wetEarthBlocksRoot || branchElement !== '土') {
+      addScore(branchElement, zhiWeight);
+    }
+
+    (ZHI_CANGGAN[branch] || []).forEach(cg => {
+      const hiddenElement = GAN_WUXING[cg];
+      if (wetEarthBlocksRoot && hiddenElement === '土') return;
+      addScore(hiddenElement, hiddenWeight);
+    });
+  });
+
+  // 月令主气额外加权：当令五行的生扶/克耗对日主影响最大。
+  const monthElement = ZHI_WUXING[bazi.month.zhi];
+  addScore(monthElement, 1.2);
+
+  const pattern = supportScore >= drainScore ? '身强' : '身弱';
+  const strongestDrain = [...drainElements].sort((a, b) => count[b] - count[a])[0];
+  const strongestSupport = [...supportElements].sort((a, b) => count[b] - count[a])[0];
+  const yongShen = pattern === '身强'
+    ? strongestDrain
+    : `${shengWo[dayWx]}${dayWx}`;
+  const xiShen = pattern === '身强'
+    ? strongestDrain
+    : shengWo[dayWx];
+  const jiShen = pattern === '身强'
+    ? `${shengWo[dayWx]}${dayWx}`
+    : `${woKe[dayWx]}${keWo[dayWx]}`;
 
   return {
     count: Object.fromEntries(Object.entries(count).map(([k, v]) => [k, Math.round(v * 10) / 10])),
@@ -382,10 +489,14 @@ function analyzeWuXing(bazi) {
     dayWx,
     strongest,
     weakest,
-    pattern: strength >= weakness ? '身强' : '身弱',
-    yongShen: strength >= weakness ? woSheng[dayWx] : shengWo[dayWx],
-    xiShen: strength >= weakness ? weakest : dayWx,
-    jiShen: strength >= weakness ? keWo[dayWx] : woKe[dayWx],
+    pattern,
+    yongShen,
+    xiShen,
+    jiShen,
+    supportScore: Math.round(supportScore * 100) / 100,
+    drainScore: Math.round(drainScore * 100) / 100,
+    strongestSupport,
+    strongestDrain,
   };
 }
 
@@ -627,6 +738,7 @@ function getShenSha(targetGan, targetZhi, refs = {}) {
   addByStemBranchMap('天官贵人', { '甲': '未', '乙': '辰', '丙': '巳', '丁': '寅', '戊': '巳', '己': '寅', '庚': '戌', '辛': '未', '壬': '申', '癸': '巳' });
   addByStemBranchMap('福星贵人', { '甲': '寅', '乙': '丑', '丙': '子', '丁': '亥', '戊': '申', '己': '未', '庚': '午', '辛': '巳', '壬': '辰', '癸': '卯' });
   addByStemBranchMap('红艳煞', { '甲': '午', '乙': '午', '丙': '寅', '丁': '未', '戊': '辰', '己': '辰', '庚': '戌', '辛': '酉', '壬': '子', '癸': '申' }, [dayGan].filter(Boolean));
+  addByStemBranchMap('流霞', { '甲': '酉', '乙': '戌', '丙': '未', '丁': '申', '戊': '巳', '己': '午', '庚': '辰', '辛': '卯', '壬': '亥', '癸': '寅' }, [dayGan].filter(Boolean));
 
   addByBranchMap('桃花', { '申': '酉', '子': '酉', '辰': '酉', '寅': '卯', '午': '卯', '戌': '卯', '亥': '子', '卯': '子', '未': '子', '巳': '午', '酉': '午', '丑': '午' });
   addByBranchMap('驿马', { '申': '寅', '子': '寅', '辰': '寅', '寅': '申', '午': '申', '戌': '申', '亥': '巳', '卯': '巳', '未': '巳', '巳': '亥', '酉': '亥', '丑': '亥' });
@@ -650,6 +762,12 @@ function getShenSha(targetGan, targetZhi, refs = {}) {
     shensha.add('阴差阳错');
   }
   if (pillarKey === 'day' && monthZhi) {
+    const tianSheMap = {
+      spring: ['戊寅'],
+      summer: ['甲午'],
+      autumn: ['戊申'],
+      winter: ['甲子'],
+    };
     const fourFeiMap = {
       spring: ['庚申', '辛酉'],
       summer: ['壬子', '癸亥'],
@@ -663,6 +781,10 @@ function getShenSha(targetGan, targetZhi, refs = {}) {
       winter: ['壬子'],
     };
     const dayPillar = `${targetGan}${targetZhi}`;
+    if (['寅', '卯', '辰'].includes(monthZhi) && tianSheMap.spring.includes(dayPillar)) shensha.add('天赦');
+    if (['巳', '午', '未'].includes(monthZhi) && tianSheMap.summer.includes(dayPillar)) shensha.add('天赦');
+    if (['申', '酉', '戌'].includes(monthZhi) && tianSheMap.autumn.includes(dayPillar)) shensha.add('天赦');
+    if (['亥', '子', '丑'].includes(monthZhi) && tianSheMap.winter.includes(dayPillar)) shensha.add('天赦');
     if (['寅', '卯', '辰'].includes(monthZhi) && fourFeiMap.spring.includes(dayPillar)) shensha.add('四废日');
     if (['巳', '午', '未'].includes(monthZhi) && fourFeiMap.summer.includes(dayPillar)) shensha.add('四废日');
     if (['申', '酉', '戌'].includes(monthZhi) && fourFeiMap.autumn.includes(dayPillar)) shensha.add('四废日');
@@ -671,6 +793,14 @@ function getShenSha(targetGan, targetZhi, refs = {}) {
     if (['巳', '午', '未'].includes(monthZhi) && tianZhuanMap.summer.includes(dayPillar)) shensha.add('天转');
     if (['申', '酉', '戌'].includes(monthZhi) && tianZhuanMap.autumn.includes(dayPillar)) shensha.add('天转');
     if (['亥', '子', '丑'].includes(monthZhi) && tianZhuanMap.winter.includes(dayPillar)) shensha.add('天转');
+  }
+
+  if (pillarKey === 'day' && ['甲辰', '乙巳', '丙申', '丁亥', '戊戌', '己丑', '庚辰', '辛巳', '壬申', '癸亥'].includes(`${targetGan}${targetZhi}`)) {
+    shensha.add('十恶大败');
+  }
+
+  if (pillarKey === 'hour' && ['乙丑', '己巳', '癸酉'].includes(`${targetGan}${targetZhi}`)) {
+    shensha.add('金神');
   }
 
   const yearNayinElement = getNayinElement(yearNayin);
@@ -850,6 +980,9 @@ exports.structure = async (req, res) => {
     const prompt = [
       '请基于下面这份已经完成计算的八字排盘原始数据，完成“排盘结果 + 规则分析结果”的结构化整理。',
       '只返回 JSON，不要输出 Markdown，不要输出代码块，不要补充额外说明。',
+      'JSON 必须包含 patternType 字段，优先按月令主气取正八格：正官格、七杀格、正财格、偏财格、正印格、偏印格、食神格、伤官格；月令比劫可酌情写建禄格或月劫格；若确实无法稳定判定，再返回空字符串。',
+      'JSON 必须包含 strongWeakType 字段，表示旺衰类型，如身强、身弱、偏强、偏弱、从强、从弱。',
+      'JSON 必须包含 shishen 字段，并按 year/month/day/hour 返回每柱十神对象，每一项包含 gan（天干十神）和 zhi（地支本气十神）。',
       'JSON 必须包含 canggan 字段，并按 year/month/day/hour 返回地支藏干数组，每一项包含 gan 和 shishen。',
       'JSON 必须包含 shensha 字段，并按 year/month/day/hour 返回每柱对应的神煞名称数组。',
       JSON.stringify(compactSourceData),
@@ -1019,4 +1152,45 @@ exports.deleteHistory = async (req, res) => {
     await log('xuanxue', `删除八字记录ID:${id}`, { req });
     res.json({ code: 200, msg: '删除成功' });
   } catch (e) { res.json({ code: 500, msg: e.message }); }
+};
+
+exports.inferShichen = async (req, res) => {
+  try {
+    const { name = '', gender = '男', year, month, day, events = [] } = req.body;
+    if (!year || !month || !day) return res.json({ code: 400, msg: '请填写完整的出生日期' });
+    if (!events || !events.length) return res.json({ code: 400, msg: '请至少提供一个历史事件' });
+
+    // 构造反推请求
+    const birthInfo = { year, month, day, gender, name };
+    const eventList = events.map(e => ({
+      year: e.year,
+      description: e.description,
+    }));
+
+    const prompt = `请根据以下信息推断出生时辰：
+
+出生信息：
+- 出生年月日：${year}年${month}月${day}日
+- 性别：${gender}
+${name ? `- 姓名：${name}` : ''}
+
+历史事件：
+${eventList.map((e, i) => `${i + 1}. ${e.year}年：${e.description}`).join('\n')}
+
+请对12个时辰逐一分析，返回最可能的3个时辰。`;
+
+    const aiResult = await callInternalContextChat({
+      contextType: 'bazi_shichen_inference',
+      messages: [{ role: 'user', content: prompt }],
+      model: '',
+      timeoutMs: 120000,
+    });
+
+    const result = parseAiJson(aiResult.text || aiResult);
+    await log('xuanxue', `时辰反推: ${name || '匿名'}, ${year}/${month}/${day}, 事件${events.length}个`, { req });
+    res.json({ code: 200, data: result });
+  } catch (e) {
+    console.error('时辰反推失败:', e);
+    res.json({ code: 500, msg: '时辰反推失败: ' + e.message });
+  }
 };

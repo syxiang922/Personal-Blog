@@ -14,7 +14,7 @@ module.exports = (sequelize, DataTypes) => {
 
   ApiLog.associate = (models) => {
     ApiLog.belongsTo(models.Api, { foreignKey: 'api_id', as: 'api', constraints: false });
-    ApiLog.belongsTo(models.User, { foreignKey: 'user_id', as: 'user' });
+    ApiLog.belongsTo(models.User, { foreignKey: 'user_id', as: 'user', constraints: false });
   };
 
   return ApiLog;

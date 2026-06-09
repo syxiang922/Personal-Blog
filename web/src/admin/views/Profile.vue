@@ -5,7 +5,7 @@
       <el-form :model="form" label-width="100px" v-loading="loading">
         <el-form-item label="头像">
           <div class="avatar-upload">
-            <el-avatar :size="64" :src="form.avatar || undefined" class="profile-avatar">
+            <el-avatar :key="avatarUrl || 'profile-avatar-empty'" :size="64" :src="avatarUrl || undefined" class="profile-avatar">
               {{ form.nickname?.charAt(0) || '?' }}
             </el-avatar>
             <el-upload
@@ -36,7 +36,7 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import { getProfile, updateProfile, uploadAvatar } from '../../api'
 import { ElMessage } from 'element-plus'
 import { useUserStore } from '../../stores/user'
@@ -46,6 +46,15 @@ const saving = ref(false)
 const uploading = ref(false)
 const form = ref({ nickname: '', avatar: '', email: '', role_name: '' })
 const userStore = useUserStore()
+
+const avatarUrl = computed(() => {
+  const url = form.value.avatar
+  if (!url) return ''
+  if (url.startsWith('http')) return url
+  if (url.startsWith('/api')) return url
+  if (url.startsWith('/uploads')) return url
+  return `/api${url}`
+})
 
 const loadData = async () => {
   loading.value = true
@@ -94,12 +103,8 @@ const handleSave = async () => {
     const res = await updateProfile({ nickname: form.value.nickname, avatar: form.value.avatar })
     if (res.code === 200) {
       ElMessage.success('保存成功')
-      if (res.data) {
-        const stored = JSON.parse(localStorage.getItem('user') || '{}')
-        Object.assign(stored, res.data)
-        localStorage.setItem('user', JSON.stringify(stored))
-        userStore.user = res.data
-      }
+      await userStore.fetchProfile()
+      await loadData()
     } else {
       ElMessage.error(res.msg)
     }

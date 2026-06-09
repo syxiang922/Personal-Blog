@@ -8,7 +8,7 @@ const ai = require('../controllers/aiController');
 const db = require('../models');
 const { log } = require('../services/logService');
 const { assertQuota, isXuanxueContext, recordUsage } = require('../services/xuanxueQuotaService');
-const { resolveContextKey } = require('../services/xuanxueAiContext');
+const { resolveContextKey, getContextFallbackKeys, STYLE_PROMPTS } = require('../services/xuanxueAiContext');
 const { loadContextSkill } = require('../services/internalAiService');
 
 const skillsDir = path.join(__dirname, '..', 'skills');
@@ -72,12 +72,25 @@ async function resolveInternalContextConfig(contextType) {
   const config = await loadInternalConfig();
   const list = Array.isArray(config.xuanxue) ? config.xuanxue : [];
   const matched = list.find(item => resolveContextKey(item?.key) === resolvedKey && item.enabled !== 0);
-  if (!matched) return null;
-  return {
-    key: resolvedKey,
-    apiKeyId: matched.api_key_id ? Number(matched.api_key_id) : null,
-    model: typeof matched.model === 'string' ? matched.model.trim() : '',
-  };
+  if (matched) {
+    return {
+      key: resolvedKey,
+      apiKeyId: matched.api_key_id ? Number(matched.api_key_id) : null,
+      model: typeof matched.model === 'string' ? matched.model.trim() : '',
+    };
+  }
+  const fallbackKeys = getContextFallbackKeys(resolvedKey);
+  for (const fallbackKey of fallbackKeys) {
+    const fb = list.find(item => resolveContextKey(item?.key) === fallbackKey && item.enabled !== 0);
+    if (fb) {
+      return {
+        key: resolvedKey,
+        apiKeyId: fb.api_key_id ? Number(fb.api_key_id) : null,
+        model: typeof fb.model === 'string' ? fb.model.trim() : '',
+      };
+    }
+  }
+  return null;
 }
 
 async function prepareApiKeyUsage(apiKeyRecord) {
@@ -119,9 +132,16 @@ async function prepareApiKeyUsage(apiKeyRecord) {
 }
 
 async function pipeResponseStream(body, res, onFinish) {
+  let finished = false;
+  const finalize = async () => {
+    if (finished) return;
+    finished = true;
+    await onFinish();
+  };
+
   if (!body) {
     res.end();
-    await onFinish();
+    await finalize();
     return;
   }
 
@@ -132,7 +152,7 @@ async function pipeResponseStream(body, res, onFinish) {
       }
     } finally {
       res.end();
-      await onFinish();
+      await finalize();
     }
     return;
   }
@@ -140,10 +160,11 @@ async function pipeResponseStream(body, res, onFinish) {
   body.on('data', chunk => res.write(chunk));
   body.on('end', () => {
     res.end();
-    onFinish().catch(() => {});
+    finalize().catch(() => {});
   });
   body.on('error', () => {
     res.end();
+    finalize().catch(() => {});
   });
 }
 
@@ -164,6 +185,7 @@ router.post('/external/chat', async (req, res) => {
       context_type,
       skill_category,
       skill_files,
+      style,
     } = req.body;
 
     let apiKey = null;
@@ -282,6 +304,13 @@ router.post('/external/chat', async (req, res) => {
     const modelPrompt = modelRecord.system_prompt ? modelRecord.system_prompt.trim() : '';
     if (modelPrompt) {
       systemContent = systemContent ? `${systemContent}\n\n${modelPrompt}` : modelPrompt;
+    }
+
+    // 追加风格提示（大白话/传统命理）
+    const styleKey = style || 'plain';
+    const stylePrompt = STYLE_PROMPTS[styleKey];
+    if (stylePrompt) {
+      systemContent = systemContent ? `${systemContent}\n\n${stylePrompt}` : stylePrompt;
     }
 
     const finalMessages = [...messages];

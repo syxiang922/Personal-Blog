@@ -1,6 +1,7 @@
 import axios from 'axios'
 import { ElMessage } from 'element-plus'
 import router from '../router'
+import { handleQuotaDialogByMessage } from '../utils/quotaDialog'
 
 const http = axios.create({ baseURL: '/api', timeout: 90000 })
 
@@ -24,7 +25,10 @@ http.interceptors.response.use(
       localStorage.removeItem('token')
       router.push('/login')
     }
-    ElMessage.error(err.response?.data?.msg || '请求失败')
+    const msg = err.response?.data?.msg || err.message || '请求失败'
+    handleQuotaDialogByMessage(msg).then(shown => {
+      if (!shown) ElMessage.error(msg)
+    })
     return Promise.reject(err)
   }
 )

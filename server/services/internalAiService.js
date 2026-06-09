@@ -1,7 +1,7 @@
 const fs = require('fs');
 const path = require('path');
 const db = require('../models');
-const { getContextMeta, resolveContextKey } = require('./xuanxueAiContext');
+const { getContextMeta, getContextFallbackKeys, resolveContextKey } = require('./xuanxueAiContext');
 
 const fetchApi = globalThis.fetch || require('node-fetch');
 const skillsDir = path.join(__dirname, '..', 'skills');
@@ -60,12 +60,25 @@ async function resolveInternalContextConfig(contextType) {
   const config = await loadInternalConfig();
   const list = Array.isArray(config.xuanxue) ? config.xuanxue : [];
   const matched = list.find(item => resolveContextKey(item?.key) === resolvedKey && item.enabled !== 0);
-  if (!matched) return null;
-  return {
-    key: resolvedKey,
-    apiKeyId: matched.api_key_id ? Number(matched.api_key_id) : null,
-    model: typeof matched.model === 'string' ? matched.model.trim() : '',
-  };
+  if (matched) {
+    return {
+      key: resolvedKey,
+      apiKeyId: matched.api_key_id ? Number(matched.api_key_id) : null,
+      model: typeof matched.model === 'string' ? matched.model.trim() : '',
+    };
+  }
+  const fallbackKeys = getContextFallbackKeys(resolvedKey);
+  for (const fallbackKey of fallbackKeys) {
+    const fb = list.find(item => resolveContextKey(item?.key) === fallbackKey && item.enabled !== 0);
+    if (fb) {
+      return {
+        key: resolvedKey,
+        apiKeyId: fb.api_key_id ? Number(fb.api_key_id) : null,
+        model: typeof fb.model === 'string' ? fb.model.trim() : '',
+      };
+    }
+  }
+  return null;
 }
 
 async function prepareApiKeyUsage(apiKeyRecord) {

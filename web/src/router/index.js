@@ -14,10 +14,15 @@ const adminChildren = [
   { path: 'email-config', name: 'AdminEmailConfig', component: () => import('../admin/views/EmailConfig.vue'), meta: { permission: 'config' } },
   { path: 'accounts', name: 'AdminAccounts', component: () => import('../admin/views/Accounts.vue'), meta: { permission: 'account' } },
   { path: 'roles', name: 'AdminRoles', component: () => import('../admin/views/Roles.vue'), meta: { permission: 'role' } },
+  { path: 'xuanxue-home', name: 'AdminXuanxueHomeMobile', component: () => import('../admin/views/XuanxueHomeMobile.vue') },
   { path: 'bazi', name: 'AdminBazi', component: () => import('../admin/views/Bazi.vue'), meta: { permission: 'bazi' } },
+  { path: 'bazi/create', name: 'AdminBaziCreateMobile', component: () => import('../admin/views/BaziCreateMobile.vue'), meta: { permission: 'bazi' } },
   { path: 'meihua', name: 'AdminMeihua', component: () => import('../admin/views/Xuanxue.vue'), meta: { permission: 'meihua' } },
   { path: 'liuyao', name: 'AdminLiuyao', component: () => import('../admin/views/Xuanxue.vue'), meta: { permission: 'liuyao' } },
   { path: 'ziwei', name: 'AdminZiwei', component: () => import('../views/ziwei/Index.vue'), meta: { permission: 'ziwei' } },
+  { path: 'fengshui', name: 'AdminFengshui', component: () => import('../views/fengshui/Index.vue'), meta: { permission: 'fengshui' } },
+  { path: 'xuanxue-history', name: 'AdminXuanxueHistoryMobile', component: () => import('../admin/views/XuanxueHistoryMobile.vue') },
+  { path: 'xuanxue-me', name: 'AdminXuanxueMeMobile', component: () => import('../admin/views/XuanxueMeMobile.vue') },
   { path: 'ai-models', name: 'AdminAIModels', component: () => import('../admin/views/AIModels.vue'), meta: { permission: 'ai_model' } },
   { path: 'skills', name: 'AdminSkills', component: () => import('../admin/views/Skills.vue'), meta: { permission: 'skill' } },
   { path: 'card-keys', name: 'AdminCardKeys', component: () => import('../admin/views/CardKeys.vue'), meta: { permission: 'card_key_unused' } },
@@ -25,6 +30,9 @@ const adminChildren = [
   { path: 'profile', name: 'AdminProfile', component: () => import('../admin/views/Profile.vue') },
   { path: 'change-password', name: 'AdminChangePassword', component: () => import('../admin/views/ChangePassword.vue') },
   { path: 'my-quota', name: 'AdminMyQuota', component: () => import('../admin/views/MyQuota.vue') },
+  { path: 'profile-mobile', name: 'AdminProfileMobile', component: () => import('../admin/views/ProfileMobile.vue') },
+  { path: 'change-password-mobile', name: 'AdminChangePasswordMobile', component: () => import('../admin/views/ChangePasswordMobile.vue') },
+  { path: 'my-quota-mobile', name: 'AdminMyQuotaMobile', component: () => import('../admin/views/MyQuotaMobile.vue') },
 ]
 
 const routes = [

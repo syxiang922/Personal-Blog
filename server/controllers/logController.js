@@ -71,7 +71,8 @@ function buildXuanxueHistoryRecord(history) {
       content: String(item.content || '').trim(),
     }));
   const firstQuestion = userMessages[0]?.content || '';
-  const followupRecords = userMessages.slice(1);
+  const hasChartQuestion = !!firstQuestion;
+  const followupRecords = hasChartQuestion ? userMessages.slice(1) : userMessages;
 
   return {
     id: history.id,
@@ -86,7 +87,7 @@ function buildXuanxueHistoryRecord(history) {
       birthDate: `${history.solar_year}-${String(history.solar_month).padStart(2, '0')}-${String(history.solar_day).padStart(2, '0')}`,
       bazi: `${history.year_gan}${history.year_zhi} ${history.month_gan}${history.month_zhi} ${history.day_gan}${history.day_zhi} ${history.hour_gan}${history.hour_zhi}`,
       chartRecord: {
-        question: firstQuestion,
+        question: hasChartQuestion ? firstQuestion : '',
         createdAt: history.created_at,
       },
       followupRecords,

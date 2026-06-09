@@ -41,7 +41,7 @@
             <div class="detail-card-value">{{ detail.xuanxueLog?.name || '未命名命盘' }}</div>
           </div>
           <div class="detail-card">
-            <div class="detail-card-label">命盘生辰</div>
+            <div class="detail-card-label">命盘生日</div>
             <div class="detail-card-value">{{ detail.xuanxueLog?.birthDate || '-' }}</div>
           </div>
           <div class="detail-card full">
@@ -79,7 +79,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { getXuanxueLogDetail } from '../../api'
+import { getBaziHistoryDetail, getXuanxueLogDetail } from '../../api'
 
 const route = useRoute()
 const router = useRouter()
@@ -90,6 +90,71 @@ const detail = ref(null)
 const formatTime = (t) => {
   if (!t) return '-'
   return new Date(t).toLocaleString('zh-CN', { hour12: false })
+}
+
+const normalizeRoundsFromMessages = (messages = []) => {
+  const rounds = []
+  let pendingRound = null
+
+  messages.forEach(item => {
+    const content = String(item?.content || '').trim()
+    if (!content || item?.loading) return
+
+    if (item?.role === 'user') {
+      if (pendingRound) rounds.push(pendingRound)
+      pendingRound = {
+        index: rounds.length + 1,
+        question: content,
+        answer: '',
+      }
+      return
+    }
+
+    if (item?.role === 'assistant') {
+      if (!pendingRound) {
+        rounds.push({
+          index: rounds.length + 1,
+          question: '',
+          answer: content,
+        })
+        return
+      }
+
+      pendingRound.answer = pendingRound.answer
+        ? `${pendingRound.answer}\n\n${content}`
+        : content
+    }
+  })
+
+  if (pendingRound) rounds.push(pendingRound)
+  return rounds
+}
+
+const adaptHistoryDetail = (payload) => {
+  const data = payload?.data || {}
+  const aiSession = data.aiSession || {}
+  const displayMessages = Array.isArray(aiSession.displayMessages) ? aiSession.displayMessages : []
+  const userMessages = displayMessages.filter(item => item?.role === 'user' && item?.content)
+  const assistantMessages = displayMessages.filter(item => item?.role === 'assistant' && item?.content && !item?.loading)
+  const hasChartQuestion = userMessages.length > 0 && assistantMessages.length > userMessages.length
+
+  return {
+    id: data.id,
+    createdAt: data.createdAt,
+    user: null,
+    xuanxueLog: {
+      name: data.name || '',
+      birthDate: data.solar
+        ? `${data.solar.year}-${String(data.solar.month).padStart(2, '0')}-${String(data.solar.day).padStart(2, '0')}`
+        : '-',
+      bazi: data.bazi
+        ? `${data.bazi.year?.gan || ''}${data.bazi.year?.zhi || ''} ${data.bazi.month?.gan || ''}${data.bazi.month?.zhi || ''} ${data.bazi.day?.gan || ''}${data.bazi.day?.zhi || ''} ${data.bazi.hour?.gan || ''}${data.bazi.hour?.zhi || ''}`.trim()
+        : '-',
+      followupCount: hasChartQuestion ? Math.max(userMessages.length - 1, 0) : userMessages.length,
+      aiGenerateCount: assistantMessages.length,
+      conversationRounds: normalizeRoundsFromMessages(displayMessages),
+    },
+  }
 }
 
 const qaPairs = computed(() => {
@@ -113,7 +178,20 @@ const loadDetail = async () => {
     ElMessage.error(res.msg || '加载详情失败')
     goBack()
   } catch (error) {
-    ElMessage.error(error.message || '加载详情失败')
+    if (error?.response?.status === 404) {
+      try {
+        const fallback = await getBaziHistoryDetail(route.params.id)
+        if (fallback.code === 200) {
+          detail.value = adaptHistoryDetail(fallback)
+          return
+        }
+        ElMessage.error(fallback.msg || '加载详情失败')
+      } catch (fallbackError) {
+        ElMessage.error(fallbackError.message || '加载详情失败')
+      }
+    } else {
+      ElMessage.error(error.message || '加载详情失败')
+    }
     goBack()
   } finally {
     loading.value = false

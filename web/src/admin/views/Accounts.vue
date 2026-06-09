@@ -41,14 +41,14 @@
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="排盘额度" width="120">
+        <el-table-column label="排盘总额度" width="140">
           <template #default="{ row }">
-            <span class="quota-display">{{ row.xuanxue_chart_used_today || 0 }}/{{ row.xuanxue_daily_chart_limit || '∞' }}</span>
+            <span class="quota-display">{{ row.xuanxue_chart_used_total ?? row.xuanxue_chart_used_today ?? 0 }}/{{ row.xuanxue_daily_chart_limit || '∞' }}</span>
           </template>
         </el-table-column>
-        <el-table-column label="追问额度" width="120">
+        <el-table-column label="追问总额度" width="140">
           <template #default="{ row }">
-            <span class="quota-display">{{ row.xuanxue_followup_used_today || 0 }}/{{ row.xuanxue_daily_followup_limit || '∞' }}</span>
+            <span class="quota-display">{{ row.xuanxue_followup_used_total ?? row.xuanxue_followup_used_today ?? 0 }}/{{ row.xuanxue_daily_followup_limit || '∞' }}</span>
           </template>
         </el-table-column>
         <el-table-column label="操作" width="240" fixed="right">
