@@ -22,9 +22,23 @@ function readCachedFile(cacheKey, filePath) {
 function loadCategorySkill(category) {
   const dirPath = path.join(skillsDir, category);
   try {
-    const files = fs.readdirSync(dirPath).filter(file => file.endsWith('.md')).sort();
-    if (!files.length) return '';
-    return files.map(file => readCachedFile(`${category}/${file}`, path.join(dirPath, file))).join('\n\n---\n\n');
+    const result = [];
+    function walk(dir, relPath = '') {
+      const entries = fs.readdirSync(dir, { withFileTypes: true });
+      for (const e of entries) {
+        const full = path.join(dir, e.name);
+        const rel = relPath ? `${relPath}/${e.name}` : e.name;
+        if (e.isDirectory()) {
+          walk(full, rel);
+        } else if (e.name.endsWith('.md')) {
+          result.push({ rel, full });
+        }
+      }
+    }
+    walk(dirPath);
+    if (!result.length) return '';
+    result.sort((a, b) => a.rel.localeCompare(b.rel));
+    return result.map(f => readCachedFile(`${category}/${f.rel}`, f.full)).join('\n\n---\n\n');
   } catch {
     return '';
   }
@@ -259,6 +273,25 @@ async function callInternalContextChat({ contextType, messages, model: requested
       total_used: (prepared.apiKey.total_used || 0) + 1,
       last_used_at: new Date(),
     });
+  }
+
+  // 更新对内配置中该配置条目的独立计数
+  try {
+    const config = await loadInternalConfig();
+    const list = Array.isArray(config.xuanxue) ? config.xuanxue : [];
+    const today = new Date().toISOString().slice(0, 10);
+    const entry = list.find(item => resolveContextKey(item?.key) === resolvedContextType);
+    if (entry) {
+      if (entry._usage_date !== today) {
+        entry._usage_date = today;
+        entry._daily_usage = 0;
+      }
+      entry._daily_usage = (entry._daily_usage || 0) + 1;
+      const record = await db.SiteConfig.findOne({ where: { key: INTERNAL_AI_CONFIG_KEY } });
+      if (record) await record.update({ value: JSON.stringify(config) });
+    }
+  } catch (e) {
+    console.error('更新对内配置用量失败:', e.message);
   }
 
   return {

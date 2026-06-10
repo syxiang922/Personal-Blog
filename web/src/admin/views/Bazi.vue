@@ -44,9 +44,9 @@
             </div>
             <div class="mobile-create-field">
               <label>历法</label>
-              <div class="mobile-date-picker" @click="mobileBirthTypePickerVisible = true">
-                <span class="mobile-date-picker__value">{{ form.birthType === 'lunar' ? '阴历' : '阳历' }}</span>
-                <svg class="mobile-date-picker__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+              <div class="style-switch style-switch--form">
+                <button type="button" :class="['style-switch__btn', { 'style-switch__btn--active': form.birthType === 'solar' }]" @click="form.birthType = 'solar'">阳历</button>
+                <button type="button" :class="['style-switch__btn', { 'style-switch__btn--active': form.birthType === 'lunar' }]" @click="form.birthType = 'lunar'">农历</button>
               </div>
             </div>
           </div>
@@ -60,9 +60,7 @@
           </div>
           <div class="mobile-create-field">
             <label>出生城市</label>
-            <el-select v-model="form.region" filterable remote :remote-method="searchCityOptions" :loading="citySearchLoading" placeholder="选择出生城市" clearable @change="onCitySelected">
-              <el-option v-for="c in cityOptions" :key="c.label" :label="c.label" :value="c.label" />
-            </el-select>
+            <CityCascader v-model="form.region" placeholder="选择出生城市" @cityChange="onCityChange" />
           </div>
           <div class="mobile-create-field">
             <label>性别</label>
@@ -78,8 +76,8 @@
           <div class="mobile-create-field">
             <label>解读风格</label>
             <div class="style-switch style-switch--form">
-              <button :class="['style-switch__btn', { 'style-switch__btn--active': interpretingStyle === 'plain' }]" @click="setInterpretingStyle('plain')">大白话</button>
-              <button :class="['style-switch__btn', { 'style-switch__btn--active': interpretingStyle === 'traditional' }]" @click="setInterpretingStyle('traditional')">传统命理</button>
+              <button type="button" :class="['style-switch__btn', { 'style-switch__btn--active': interpretingStyle === 'plain' }]" @click="setInterpretingStyle('plain')">大白话</button>
+              <button type="button" :class="['style-switch__btn', { 'style-switch__btn--active': interpretingStyle === 'traditional' }]" @click="setInterpretingStyle('traditional')">传统命理</button>
             </div>
           </div>
         </section>
@@ -866,41 +864,6 @@
       </Transition>
     </Teleport>
 
-    <!-- 时辰反推对话框 -->
-    <el-dialog v-model="shichenInferVisible" title="时辰反推" :width="isMobileViewport ? '100%' : '520px'" :fullscreen="isMobileViewport" class="shichen-infer-dialog">
-      <div v-if="!shichenInferResult" class="shichen-infer-content">
-        <p class="shichen-infer-desc">请回忆您人生中的重要事件，事件越多，反推越准确。</p>
-        <div v-if="shichenInferEvents.length" class="shichen-infer-events">
-          <div v-for="(evt, idx) in shichenInferEvents" :key="idx" class="shichen-infer-event-item">
-            <span class="shichen-infer-event-year">{{ evt.year }}年</span>
-            <span class="shichen-infer-event-desc">{{ evt.description }}</span>
-            <button class="shichen-infer-event-remove" @click="removeInferEvent(idx)">×</button>
-          </div>
-        </div>
-        <div class="shichen-infer-add">
-          <el-input-number v-model="shichenInferNewEvent.year" :min="1900" :max="2100" :step="1" size="default" style="width:120px" />
-          <el-input v-model="shichenInferNewEvent.description" placeholder="事件描述（如：换工作）" @keyup.enter="addInferEvent" style="flex:1" />
-          <el-button @click="addInferEvent" :disabled="!shichenInferNewEvent.description">添加</el-button>
-        </div>
-        <el-button type="primary" :loading="shichenInferLoading" @click="submitInferShichen" style="width:100%;margin-top:16px">
-          {{ shichenInferLoading ? '反推中...' : '开始反推' }}
-        </el-button>
-      </div>
-      <div v-else class="shichen-infer-result">
-        <p class="shichen-infer-desc">根据您提供的 {{ shichenInferEvents.length }} 个事件，最可能的时辰是：</p>
-        <div v-for="(c, idx) in shichenInferResult.candidates" :key="idx" class="shichen-infer-candidate" :class="{ 'shichen-infer-candidate--top': idx === 0 }">
-          <div class="shichen-infer-candidate__header">
-            <span class="shichen-infer-candidate__name">{{ c.shichen }}（{{ c.timeRange }}）</span>
-            <span class="shichen-infer-candidate__score">匹配度 {{ c.score }}%</span>
-          </div>
-          <div class="shichen-infer-candidate__bar"><div class="shichen-infer-candidate__bar-fill" :style="{ width: c.score + '%' }"></div></div>
-          <p class="shichen-infer-candidate__reason">{{ c.reason }}</p>
-          <el-button v-if="idx === 0" type="primary" size="small" @click="selectInferredShichen(c.shichenIdx)" style="margin-top:8px">使用此时辰排盘</el-button>
-        </div>
-        <p v-if="shichenInferResult.analysis" class="shichen-infer-analysis">{{ shichenInferResult.analysis }}</p>
-      </div>
-    </el-dialog>
-
     <!-- 移动端时辰选择器弹窗 -->
     <Teleport to="body">
       <Transition name="picker-fade">
@@ -930,42 +893,6 @@
                 >
                   <span class="hour-label">{{ String(h - 1).padStart(2, '0') }}时</span>
                   <span class="hour-desc">{{ hourDescs[h - 1] }}</span>
-                </div>
-                <div class="mobile-picker-column__pad"></div>
-              </div>
-              <div class="mobile-picker-indicator"></div>
-            </div>
-          </div>
-        </div>
-      </Transition>
-    </Teleport>
-
-    <!-- 移动端历法选择器弹窗 -->
-    <Teleport to="body">
-      <Transition name="picker-fade">
-        <div v-if="mobileBirthTypePickerVisible" class="mobile-picker-overlay" @click.self="mobileBirthTypePickerVisible = false">
-          <div class="mobile-picker-sheet">
-            <div class="mobile-picker-header">
-              <button class="mobile-picker-header__btn" @click="mobileBirthTypePickerVisible = false">取消</button>
-              <strong class="mobile-picker-header__title">选择历法</strong>
-              <button class="mobile-picker-header__btn mobile-picker-header__btn--confirm" @click="confirmBirthTypePicker">确定</button>
-            </div>
-            <div class="mobile-picker-body" style="justify-content: center;">
-              <div class="mobile-picker-column mobile-picker-column--single" ref="pickerBirthTypeRef">
-                <div class="mobile-picker-column__pad"></div>
-                <div
-                  :class="['mobile-picker-column__item', { 'mobile-picker-column__item--active': pickerTempBirthType === 'solar' }]"
-                  @click="pickerTempBirthType = 'solar'"
-                >
-                  <span class="hour-label">阳历</span>
-                  <span class="hour-desc">公历/新历</span>
-                </div>
-                <div
-                  :class="['mobile-picker-column__item', { 'mobile-picker-column__item--active': pickerTempBirthType === 'lunar' }]"
-                  @click="pickerTempBirthType = 'lunar'"
-                >
-                  <span class="hour-label">阴历</span>
-                  <span class="hour-desc">农历/旧历</span>
                 </div>
                 <div class="mobile-picker-column__pad"></div>
               </div>
@@ -1032,9 +959,9 @@
             </div>
             <div class="mobile-create-field">
               <label>历法</label>
-              <div class="mobile-date-picker" @click="mobileBirthTypePickerVisible = true">
-                <span class="mobile-date-picker__value">{{ form.birthType === 'lunar' ? '阴历' : '阳历' }}</span>
-                <svg class="mobile-date-picker__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+              <div class="style-switch style-switch--form">
+                <button type="button" :class="['style-switch__btn', { 'style-switch__btn--active': form.birthType === 'solar' }]" @click="form.birthType = 'solar'">阳历</button>
+                <button type="button" :class="['style-switch__btn', { 'style-switch__btn--active': form.birthType === 'lunar' }]" @click="form.birthType = 'lunar'">农历</button>
               </div>
             </div>
           </div>
@@ -1062,10 +989,15 @@
           </div>
 
           <div class="mobile-create-field">
+            <label>出生城市</label>
+            <CityCascader v-model="form.region" placeholder="选择出生城市" @cityChange="onCityChange" />
+          </div>
+
+          <div class="mobile-create-field">
             <label>解读风格</label>
             <div class="style-switch style-switch--form">
-              <button :class="['style-switch__btn', { 'style-switch__btn--active': interpretingStyle === 'plain' }]" @click="setInterpretingStyle('plain')">大白话</button>
-              <button :class="['style-switch__btn', { 'style-switch__btn--active': interpretingStyle === 'traditional' }]" @click="setInterpretingStyle('traditional')">传统命理</button>
+              <button type="button" :class="['style-switch__btn', { 'style-switch__btn--active': interpretingStyle === 'plain' }]" @click="setInterpretingStyle('plain')">大白话</button>
+              <button type="button" :class="['style-switch__btn', { 'style-switch__btn--active': interpretingStyle === 'traditional' }]" @click="setInterpretingStyle('traditional')">传统命理</button>
             </div>
           </div>
 
@@ -1090,17 +1022,17 @@
 
           <div class="inline-grid inline-grid--two">
             <el-form-item label="性别">
-              <el-radio-group v-model="form.gender" class="wide-radio-group">
-                <el-radio-button value="男">男</el-radio-button>
-                <el-radio-button value="女">女</el-radio-button>
-              </el-radio-group>
+              <div class="style-switch style-switch--form">
+                <button type="button" :class="['style-switch__btn', { 'style-switch__btn--active': form.gender === '男' }]" @click="form.gender = '男'">男</button>
+                <button type="button" :class="['style-switch__btn', { 'style-switch__btn--active': form.gender === '女' }]" @click="form.gender = '女'">女</button>
+              </div>
             </el-form-item>
 
             <el-form-item label="历法">
-              <el-radio-group v-model="form.birthType" class="wide-radio-group">
-                <el-radio-button value="solar">阳历</el-radio-button>
-                <el-radio-button value="lunar">农历</el-radio-button>
-              </el-radio-group>
+              <div class="style-switch style-switch--form">
+                <button type="button" :class="['style-switch__btn', { 'style-switch__btn--active': form.birthType === 'solar' }]" @click="form.birthType = 'solar'">阳历</button>
+                <button type="button" :class="['style-switch__btn', { 'style-switch__btn--active': form.birthType === 'lunar' }]" @click="form.birthType = 'lunar'">农历</button>
+              </div>
             </el-form-item>
           </div>
 
@@ -1172,9 +1104,7 @@
           </div>
 
           <el-form-item label="出生城市">
-            <el-select v-model="form.region" filterable remote :remote-method="searchCityOptions" :loading="citySearchLoading" placeholder="选择出生城市（用于真太阳时）" clearable @change="onCitySelected">
-              <el-option v-for="c in cityOptions" :key="c.label" :label="c.label" :value="c.label" />
-            </el-select>
+            <CityCascader v-model="form.region" @cityChange="onCityChange" />
           </el-form-item>
         </div>
 
@@ -1187,8 +1117,8 @@
 
           <el-form-item label="风格">
             <div class="style-switch style-switch--form">
-              <button :class="['style-switch__btn', { 'style-switch__btn--active': interpretingStyle === 'plain' }]" @click="setInterpretingStyle('plain')">大白话</button>
-              <button :class="['style-switch__btn', { 'style-switch__btn--active': interpretingStyle === 'traditional' }]" @click="setInterpretingStyle('traditional')">传统命理</button>
+              <button type="button" :class="['style-switch__btn', { 'style-switch__btn--active': interpretingStyle === 'plain' }]" @click="setInterpretingStyle('plain')">大白话</button>
+              <button type="button" :class="['style-switch__btn', { 'style-switch__btn--active': interpretingStyle === 'traditional' }]" @click="setInterpretingStyle('traditional')">传统命理</button>
             </div>
             <div class="form-tip">{{ interpretingStyle === 'plain' ? '用日常语言解读，不用命理术语' : '使用标准命理术语，专业严谨分析' }}</div>
           </el-form-item>
@@ -1231,8 +1161,9 @@ import { computed, nextTick, onActivated, onBeforeUnmount, onDeactivated, onMoun
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { showQuotaDialog as openQuotaShopDialog } from '../../utils/quotaDialog'
-import { calculateBazi, structureBazi, deleteBaziHistory, getBaziHistory, getBaziHistoryDetail, saveBaziSession, searchCities, inferShichen } from '../../api'
+import { calculateBazi, structureBazi, deleteBaziHistory, getBaziHistory, getBaziHistoryDetail, saveBaziSession } from '../../api'
 import MobileXuanxueTabBar from '../../components/MobileXuanxueTabBar.vue'
+import CityCascader from '../../components/CityCascader.vue'
 
 defineOptions({ name: 'AdminBazi' })
 
@@ -1503,106 +1434,22 @@ const mobileHourPickerVisible = ref(false)
 const pickerTempHour = ref(form.value.hour)
 const pickerHourRef = ref(null)
 
-// --- 历法选择器 ---
-const mobileBirthTypePickerVisible = ref(false)
-const pickerTempBirthType = ref(form.value.birthType)
-const pickerBirthTypeRef = ref(null)
-
-watch(mobileBirthTypePickerVisible, (visible) => {
-  if (visible) {
-    pickerTempBirthType.value = form.value.birthType
-  }
-})
-
-const confirmBirthTypePicker = () => {
-  form.value.birthType = pickerTempBirthType.value
-  mobileBirthTypePickerVisible.value = false
-}
-
-// --- 城市搜索（真太阳时） ---
-const cityOptions = ref([])
-const citySearchLoading = ref(false)
-let citySearchTimer = null
-
-const searchCityOptions = (query) => {
-  clearTimeout(citySearchTimer)
-  if (!query) { cityOptions.value = []; return }
-  citySearchTimer = setTimeout(async () => {
-    citySearchLoading.value = true
-    try {
-      const res = await searchCities({ keyword: query })
-      if (res.code === 200) cityOptions.value = res.data || []
-    } catch {} finally {
-      citySearchLoading.value = false
-    }
-  }, 300)
-}
-
-const onCitySelected = (label) => {
-  const city = cityOptions.value.find(c => c.label === label)
-  if (city) {
-    form.value.longitude = city.lng
-    form.value.latitude = city.lat
-  } else {
-    form.value.longitude = 120
-    form.value.latitude = 30
-  }
+const onCityChange = (city) => {
+  form.value.longitude = city.lng
+  form.value.latitude = city.lat
 }
 
 // --- 时辰反推 ---
-const shichenInferVisible = ref(false)
-const shichenInferLoading = ref(false)
-const shichenInferResult = ref(null)
-const shichenInferEvents = ref([])
-const shichenInferNewEvent = ref({ year: new Date().getFullYear(), description: '' })
-
 const startShichenInference = () => {
-  shichenInferVisible.value = true
-  shichenInferResult.value = null
-  shichenInferEvents.value = []
-  shichenInferNewEvent.value = { year: new Date().getFullYear(), description: '' }
-}
-
-const addInferEvent = () => {
-  if (!shichenInferNewEvent.value.description) return
-  shichenInferEvents.value.push({ ...shichenInferNewEvent.value })
-  shichenInferNewEvent.value = { year: new Date().getFullYear(), description: '' }
-}
-
-const removeInferEvent = (idx) => {
-  shichenInferEvents.value.splice(idx, 1)
-}
-
-const submitInferShichen = async () => {
-  if (!shichenInferEvents.value.length) {
-    ElMessage.warning('请至少添加一个历史事件')
-    return
-  }
-  shichenInferLoading.value = true
-  try {
-    const res = await inferShichen({
-      name: form.value.name,
-      gender: form.value.gender,
-      year: form.value.year,
-      month: form.value.month,
-      day: form.value.day,
-      events: shichenInferEvents.value,
-    })
-    if (res.code === 200) {
-      shichenInferResult.value = res.data
-    } else {
-      ElMessage.error(res.msg || '反推失败')
-    }
-  } catch (e) {
-    ElMessage.error('反推请求失败')
-  } finally {
-    shichenInferLoading.value = false
-  }
-}
-
-const selectInferredShichen = (shichenIdx) => {
-  form.value.hour = shichenIdx
-  shichenInferVisible.value = false
+  sessionStorage.setItem('shichen-infer-birth-info', JSON.stringify({
+    name: form.value.name,
+    gender: form.value.gender,
+    birthType: form.value.birthType,
+    year: form.value.year,
+    month: form.value.month,
+    day: form.value.day,
+  }))
+  router.push('/admin/bazi/shichen')
 }
 
 const scrollToHourActive = () => {
@@ -2420,7 +2267,7 @@ const fetchHistory = async () => {
   } catch {}
 }
 
-const callAi = async (messages, contextType = 'qiangu_ziping') => {
+const callAi = async (messages, contextType = 'bazi_interpretation') => {
   const token = localStorage.getItem('token')
   if (!token) {
     throw new Error('登录状态已失效，请重新登录后再试')
@@ -2519,7 +2366,7 @@ const buildFollowupContextPrompt = session => {
   ].join('\n')
 }
 
-const callAiStream = async (messages, onDelta, contextType = 'qiangu_ziping') => {
+const callAiStream = async (messages, onDelta, contextType = 'bazi_interpretation') => {
   const token = localStorage.getItem('token')
   if (!token) {
     throw new Error('登录状态已失效，请重新登录后再试')
@@ -3032,6 +2879,15 @@ onActivated(() => {
     updateViewportState()
   }
   fetchHistory()
+  const shichenHour = sessionStorage.getItem('shichen-infer-result-hour')
+  if (shichenHour !== null) {
+    sessionStorage.removeItem('shichen-infer-result-hour')
+    const idx = Number(shichenHour)
+    const SHICHEN_TO_HOUR = [23, 1, 3, 5, 7, 9, 11, 13, 15, 17, 19, 21]
+    if (Number.isFinite(idx) && idx >= 0 && idx <= 11) {
+      form.value.hour = SHICHEN_TO_HOUR[idx] ?? 12
+    }
+  }
 })
 
 onDeactivated(() => {
@@ -4496,106 +4352,6 @@ onBeforeUnmount(() => {
   gap: 8px;
 }
 
-/* 时辰反推对话框 */
-.shichen-infer-desc {
-  font-size: 14px;
-  color: #57534e;
-  line-height: 1.6;
-  margin: 0 0 16px;
-}
-.shichen-infer-events {
-  margin-bottom: 12px;
-}
-.shichen-infer-event-item {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 10px 12px;
-  margin-bottom: 6px;
-  border-radius: 10px;
-  background: #fffbf5;
-  border: 1px solid #f0e6d6;
-}
-.shichen-infer-event-year {
-  font-size: 14px;
-  font-weight: 600;
-  color: #b45309;
-  white-space: nowrap;
-}
-.shichen-infer-event-desc {
-  flex: 1;
-  font-size: 14px;
-  color: #1c1917;
-}
-.shichen-infer-event-remove {
-  border: none;
-  background: transparent;
-  color: #a8a29e;
-  font-size: 18px;
-  cursor: pointer;
-  padding: 0 4px;
-}
-.shichen-infer-event-remove:hover {
-  color: #dc2626;
-}
-.shichen-infer-add {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-}
-.shichen-infer-candidate {
-  padding: 16px;
-  margin-bottom: 12px;
-  border-radius: 12px;
-  border: 1px solid #e7e0d6;
-  background: #fff;
-}
-.shichen-infer-candidate--top {
-  border-color: #d97706;
-  background: rgba(217, 119, 6, 0.04);
-}
-.shichen-infer-candidate__header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 8px;
-}
-.shichen-infer-candidate__name {
-  font-size: 16px;
-  font-weight: 700;
-  color: #1c1917;
-}
-.shichen-infer-candidate__score {
-  font-size: 14px;
-  font-weight: 600;
-  color: #b45309;
-}
-.shichen-infer-candidate__bar {
-  height: 6px;
-  border-radius: 3px;
-  background: #f0e6d6;
-  margin-bottom: 8px;
-}
-.shichen-infer-candidate__bar-fill {
-  height: 100%;
-  border-radius: 3px;
-  background: linear-gradient(90deg, #d97706, #b45309);
-  transition: width 0.3s;
-}
-.shichen-infer-candidate__reason {
-  font-size: 13px;
-  color: #57534e;
-  line-height: 1.6;
-  margin: 0;
-}
-.shichen-infer-analysis {
-  font-size: 13px;
-  color: #78716c;
-  margin-top: 12px;
-  padding-top: 12px;
-  border-top: 1px solid #f0e6d6;
-}
-
 .history-empty {
   display: flex;
   flex-direction: column;
@@ -5546,6 +5302,13 @@ onBeforeUnmount(() => {
     color: #57534e;
   }
 
+  .mobile-name-input :deep(.el-input__wrapper) {
+    min-height: 46px;
+    border-radius: 14px;
+    background: #fffbf5;
+    box-shadow: 0 0 0 1px #e7e0d6 inset !important;
+  }
+
   .mobile-name-input :deep(.el-input__inner) {
     font-size: 16px !important;
   }
@@ -5828,7 +5591,7 @@ onBeforeUnmount(() => {
 
   .mobile-create-sheet :deep(.el-input__wrapper),
   .mobile-create-sheet :deep(.el-select__wrapper) {
-    min-height: 52px;
+    min-height: 46px;
     border-radius: 14px;
     background: #fffbf5;
     box-shadow: 0 0 0 1px #e7e0d6 inset !important;
@@ -5838,6 +5601,30 @@ onBeforeUnmount(() => {
   .mobile-create-sheet :deep(.el-select__placeholder),
   .mobile-create-sheet :deep(.el-select__selected-item) {
     color: #1c1917;
+    font-size: 16px;
+  }
+
+  .style-switch--form .style-switch__btn {
+    height: 46px;
+    padding: 0 20px;
+    font-size: 15px;
+    font-weight: 600;
+    border-radius: 12px;
+    flex: 1;
+  }
+
+  .style-switch--form {
+    display: flex;
+    width: 100%;
+    border-radius: 14px;
+  }
+
+  .mobile-date-picker {
+    height: 46px;
+  }
+
+  .mobile-gender-button {
+    height: 46px;
     font-size: 16px;
   }
 

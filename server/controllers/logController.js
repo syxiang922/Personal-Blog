@@ -74,15 +74,18 @@ function buildXuanxueHistoryRecord(history) {
   const hasChartQuestion = !!firstQuestion;
   const followupRecords = hasChartQuestion ? userMessages.slice(1) : userMessages;
 
+  const isShichenInfer = session?.shichenResult ? true : false;
+
   return {
     id: history.id,
     type: 'xuanxue',
-    detail: `八字排盘: ${history.name || '匿名'}`,
+    detail: isShichenInfer ? `时辰反推: ${history.name || '匿名'}` : `八字排盘: ${history.name || '匿名'}`,
     createdAt: history.created_at,
     user: history.user ? { id: history.user.id, nickname: history.user.nickname } : null,
-    xuanxueLog: {
-      historyId: history.id,
-      name: history.name || '',
+      xuanxueLog: {
+        historyId: history.id,
+        isShichenInfer,
+        name: history.name || '',
       gender: history.gender || '',
       birthDate: `${history.solar_year}-${String(history.solar_month).padStart(2, '0')}-${String(history.solar_day).padStart(2, '0')}`,
       bazi: `${history.year_gan}${history.year_zhi} ${history.month_gan}${history.month_zhi} ${history.day_gan}${history.day_zhi} ${history.hour_gan}${history.hour_zhi}`,

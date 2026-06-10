@@ -2,53 +2,71 @@
   <div class="skills-page">
     <div class="page-header">
       <h2>技能管理</h2>
-      <p class="page-desc">管理 AI 技能文件（Markdown），按类别分目录存放，聊天时自动合并同目录下所有文件作为系统提示词</p>
+      <p class="page-desc">管理 AI 技能文件（Markdown），每个智能体绑定若干技能</p>
     </div>
 
     <div class="toolbar">
-      <el-select v-model="filterCategory" placeholder="筛选类别" clearable style="width: 160px">
-        <el-option v-for="c in categories" :key="c" :label="categoryLabel(c)" :value="c" />
-      </el-select>
       <el-button type="primary" @click="openCreate">
-        <el-icon><Plus /></el-icon> 新建技能
+        <el-icon><Plus /></el-icon> 新建技能文件
       </el-button>
     </div>
 
-    <el-table :data="filteredFiles" stripe v-loading="loading" class="admin-table">
-      <el-table-column prop="category" label="类别" width="120">
+    <!-- 智能体列表 -->
+    <el-table :data="agents" stripe v-loading="loading" class="admin-table" row-key="key">
+      <el-table-column type="expand">
+        <template #default="{ row }">
+          <div class="agent-skills">
+            <div class="agent-skills__title">
+              技能文件（{{ row.skills.length }}）
+              <span v-if="row.isAuto" class="auto-hint">自动加载目录下所有 .md</span>
+            </div>
+            <el-table :data="row.skills" size="small" class="sub-table" v-if="row.skills.length">
+              <el-table-column prop="displayName" label="文件名" min-width="200" />
+              <el-table-column prop="preview" label="内容预览" min-width="200" show-overflow-tooltip />
+              <el-table-column prop="size" label="大小" width="90">
+                <template #default="{ row: s }">{{ formatSize(s.size) }}</template>
+              </el-table-column>
+              <el-table-column label="操作" width="140">
+                <template #default="{ row: s }">
+                  <template v-if="!s._missing">
+                    <el-button link type="primary" @click="openEdit(s)">编辑</el-button>
+                    <el-popconfirm title="确定删除？" @confirm="handleDelete(s)">
+                      <template #reference>
+                        <el-button link type="danger">删除</el-button>
+                      </template>
+                    </el-popconfirm>
+                  </template>
+                  <span v-else class="missing-hint">文件已丢失</span>
+                </template>
+              </el-table-column>
+            </el-table>
+            <div v-else class="sub-empty">暂无技能文件</div>
+          </div>
+        </template>
+      </el-table-column>
+      <el-table-column prop="name" label="智能体" min-width="160" />
+      <el-table-column label="类别" width="120">
         <template #default="{ row }">
           <span class="cat-tag" :style="{ background: tagColor(row.category) }">{{ categoryLabel(row.category) }}</span>
         </template>
       </el-table-column>
-      <el-table-column prop="name" label="名称" width="140" />
-      <el-table-column prop="preview" label="内容预览" min-width="240" show-overflow-tooltip />
-      <el-table-column prop="size" label="大小" width="90">
-        <template #default="{ row }">{{ formatSize(row.size) }}</template>
-      </el-table-column>
-      <el-table-column prop="updatedAt" label="更新时间" width="170">
-        <template #default="{ row }">{{ formatDate(row.updatedAt) }}</template>
-      </el-table-column>
-      <el-table-column label="操作" width="160" fixed="right">
-        <template #default="{ row }">
-          <el-button link type="primary" @click="openEdit(row)">编辑</el-button>
-          <el-popconfirm title="确定删除此技能文件？" @confirm="handleDelete(row)">
-            <template #reference>
-              <el-button link type="danger">删除</el-button>
-            </template>
-          </el-popconfirm>
-        </template>
-      </el-table-column>
+      <el-table-column prop="key" label="上下文 Key" width="200" show-overflow-tooltip />
+      <el-table-column prop="skillCount" label="技能数" width="90" align="center" />
     </el-table>
 
-    <el-dialog v-model="dialogVisible" :title="isEdit ? '编辑技能' : '新建技能'" width="680px" destroy-on-close>
+    <!-- 编辑/新建弹窗 -->
+    <el-dialog v-model="dialogVisible" :title="isEdit ? '编辑技能' : '新建技能文件'" width="680px" destroy-on-close>
       <el-form :model="form" label-width="80px">
         <el-form-item label="类别" v-if="!isEdit">
           <el-select v-model="form.category" placeholder="选择或输入类别" filterable allow-create style="width: 100%">
-            <el-option v-for="c in categories" :key="c" :label="categoryLabel(c)" :value="c" />
+            <el-option v-for="c in allCategories" :key="c" :label="categoryLabel(c)" :value="c" />
           </el-select>
         </el-form-item>
         <el-form-item label="类别" v-else>
           <el-tag>{{ categoryLabel(form.category) }}</el-tag>
+        </el-form-item>
+        <el-form-item label="路径" v-if="isEdit">
+          <span class="path-text">{{ form.path }}</span>
         </el-form-item>
         <el-form-item label="文件名" v-if="!isEdit">
           <el-input v-model="form.filename" placeholder="如：命理基础（自动加 .md 后缀）" />
@@ -73,7 +91,7 @@ import http from '../../api/http'
 
 const loading = ref(false)
 const files = ref([])
-const filterCategory = ref('')
+const contexts = ref([])
 const dialogVisible = ref(false)
 const isEdit = ref(false)
 const saving = ref(false)
@@ -81,29 +99,57 @@ const form = ref({ category: '', filename: '', content: '' })
 const editTarget = ref(null)
 
 const categoryMap = {
-  bazi: '八字命理',
-  meihua: '梅花易数',
-  liuyao: '六爻占卜',
-  ziwei: '紫微斗数',
+  bazi: '八字命理', meihua: '梅花易数', liuyao: '六爻占卜', ziwei: '紫微斗数', fengshui: '风水堪舆',
 }
-const tagColorMap = { bazi: '#e74c3c', meihua: '#27ae60', liuyao: '#e67e22', ziwei: '#8e44ad' }
-
-const categories = computed(() => [...new Set(files.value.map(f => f.category))])
-const filteredFiles = computed(() => {
-  if (!filterCategory.value) return files.value
-  return files.value.filter(f => f.category === filterCategory.value)
-})
-
+const tagColorMap = { bazi: '#e74c3c', meihua: '#27ae60', liuyao: '#e67e22', ziwei: '#8e44ad', fengshui: '#16a34a' }
 const categoryLabel = (c) => categoryMap[c] || c
 const tagColor = (c) => tagColorMap[c] || '#909399'
 const formatSize = (s) => s < 1024 ? s + ' B' : (s / 1024).toFixed(1) + ' KB'
-const formatDate = (d) => d ? new Date(d).toLocaleString('zh-CN') : ''
 
-const fetchFiles = async () => {
+const allCategories = computed(() => {
+  const set = new Set(files.value.map(f => f.category))
+  for (const k of Object.keys(categoryMap)) set.add(k)
+  return [...set].sort()
+})
+
+const fileLookup = computed(() => {
+  const map = {}
+  for (const f of files.value) {
+    map[f.category + '/' + f.path] = f
+  }
+  return map
+})
+
+const agents = computed(() => {
+  return contexts.value.map(ctx => {
+    const isAuto = !ctx.files || ctx.files.length === 0
+    const boundFiles = isAuto
+      ? files.value.filter(f => f.category === ctx.category)
+      : ctx.files.map(fname => {
+          const entry = fileLookup.value[ctx.category + '/' + fname]
+          if (!entry) return { name: fname, displayName: fname, preview: '（文件不存在）', size: 0, path: fname, category: ctx.category, _missing: true }
+          return { ...entry, displayName: entry.path }
+        })
+    return {
+      key: ctx.key,
+      name: ctx.name,
+      category: ctx.category,
+      isAuto,
+      skillCount: boundFiles.length,
+      skills: boundFiles,
+    }
+  })
+})
+
+const fetchData = async () => {
   loading.value = true
   try {
-    const res = await http.get('/skills')
-    if (res.code === 200) files.value = res.data
+    const [filesRes, ctxRes] = await Promise.all([
+      http.get('/skills'),
+      http.get('/skills/contexts'),
+    ])
+    if (filesRes.code === 200) files.value = filesRes.data
+    if (ctxRes.code === 200) contexts.value = ctxRes.data
   } finally {
     loading.value = false
   }
@@ -117,11 +163,11 @@ const openCreate = () => {
 
 const openEdit = async (row) => {
   try {
-    const res = await http.get(`/skills/${row.category}/${row.filename}`)
+    const res = await http.get(`/skills/${row.category}/${row.path}`)
     if (res.code === 200) {
       isEdit.value = true
-      editTarget.value = row
-      form.value = { category: res.data.category, filename: res.data.filename, content: res.data.content }
+      editTarget.value = { category: res.data.category, path: res.data.path }
+      form.value = { category: res.data.category, path: res.data.path, content: res.data.content }
       dialogVisible.value = true
     }
   } catch {}
@@ -131,17 +177,22 @@ const handleSave = async () => {
   saving.value = true
   try {
     if (isEdit.value) {
-      await http.put(`/skills/${editTarget.value.category}/${editTarget.value.filename}`, { content: form.value.content })
+      await http.put(`/skills/${editTarget.value.category}/${editTarget.value.path}`, { content: form.value.content })
       ElMessage.success('保存成功')
     } else {
       if (!form.value.category || !form.value.filename) {
         return ElMessage.warning('请填写类别和文件名')
       }
-      await http.post('/skills', form.value)
+      const safeName = form.value.filename.endsWith('.md') ? form.value.filename : form.value.filename + '.md'
+      await http.post('/skills', {
+        category: form.value.category,
+        filename: safeName,
+        content: form.value.content,
+      })
       ElMessage.success('创建成功')
     }
     dialogVisible.value = false
-    fetchFiles()
+    fetchData()
   } catch (e) {
     ElMessage.error(e.response?.data?.msg || '操作失败')
   } finally {
@@ -151,15 +202,15 @@ const handleSave = async () => {
 
 const handleDelete = async (row) => {
   try {
-    await http.delete(`/skills/${row.category}/${row.filename}`)
+    await http.delete(`/skills/${row.category}/${row.path}`)
     ElMessage.success('删除成功')
-    fetchFiles()
+    fetchData()
   } catch (e) {
     ElMessage.error('删除失败')
   }
 }
 
-onMounted(fetchFiles)
+onMounted(fetchData)
 </script>
 
 <style scoped lang="scss">
@@ -183,6 +234,41 @@ onMounted(fetchFiles)
     color: #fff;
     font-size: 12px;
     line-height: 20px;
+  }
+  .path-text {
+    color: var(--text-muted);
+    font-size: 13px;
+  }
+  .agent-skills {
+    padding: 8px 20px 12px;
+    &__title {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text-muted);
+      margin-bottom: 8px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+  }
+  .auto-hint {
+    font-weight: 400;
+    font-size: 12px;
+    color: #16a34a;
+  }
+  .sub-table {
+    :deep(.el-table__inner-wrapper) {
+      &::before { display: none; }
+    }
+  }
+  .sub-empty {
+    padding: 16px 0;
+    color: #ccc;
+    font-size: 13px;
+  }
+  .missing-hint {
+    color: #dc2626;
+    font-size: 12px;
   }
   .skill-editor {
     :deep(.el-textarea__inner) {

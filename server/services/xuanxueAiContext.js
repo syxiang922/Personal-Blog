@@ -9,36 +9,10 @@ const STYLE_PROMPTS = {
 
 const XUANXUE_CONTEXTS = [
   {
-    key: 'bazi_structuring',
-    name: '八字排盘分析',
-    category: 'bazi',
-    files: ['references/bazi-structuring.md'],
-  },
-  {
     key: 'bazi_interpretation',
     name: '八字命理解读',
     category: 'bazi',
-    files: [
-      'qiangu-ziping.md',
-      'references/bazi-interpretation.md',
-      'references/bazi-syx-method.md',
-      'references/方法总纲.md',
-      'references/章节导航.md',
-      'references/原书摘录.md',
-    ],
-  },
-  {
-    key: 'qiangu_ziping',
-    name: '新派子平',
-    category: 'bazi',
-    files: [
-      'qiangu-ziping.md',
-      'references/bazi-interpretation.md',
-      'references/bazi-syx-method.md',
-      'references/方法总纲.md',
-      'references/章节导航.md',
-      'references/原书摘录.md',
-    ],
+    files: [],
   },
   { key: 'meihua', name: '梅花解析', category: 'meihua', files: [] },
   { key: 'liuyao', name: '六爻解析', category: 'liuyao', files: [] },
@@ -47,7 +21,7 @@ const XUANXUE_CONTEXTS = [
     key: 'fengshui_analysis',
     name: '风水堪舆',
     category: 'fengshui',
-    files: ['fengshui-analysis.md'],
+    files: [],
   },
   {
     key: 'bazi_shichen_inference',
@@ -58,7 +32,8 @@ const XUANXUE_CONTEXTS = [
 ];
 
 const LEGACY_CONTEXT_MAP = {
-  bazi: 'qiangu_ziping',
+  bazi: 'bazi_interpretation',
+  qiangu_ziping: 'bazi_interpretation',
 };
 
 function resolveContextKey(key = '') {

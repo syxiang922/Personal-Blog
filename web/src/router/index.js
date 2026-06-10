@@ -17,6 +17,7 @@ const adminChildren = [
   { path: 'xuanxue-home', name: 'AdminXuanxueHomeMobile', component: () => import('../admin/views/XuanxueHomeMobile.vue') },
   { path: 'bazi', name: 'AdminBazi', component: () => import('../admin/views/Bazi.vue'), meta: { permission: 'bazi' } },
   { path: 'bazi/create', name: 'AdminBaziCreateMobile', component: () => import('../admin/views/BaziCreateMobile.vue'), meta: { permission: 'bazi' } },
+  { path: 'bazi/shichen', name: 'AdminBaziShichen', component: () => import('../admin/views/ShichenInference.vue'), meta: { permission: 'bazi' } },
   { path: 'meihua', name: 'AdminMeihua', component: () => import('../admin/views/Xuanxue.vue'), meta: { permission: 'meihua' } },
   { path: 'liuyao', name: 'AdminLiuyao', component: () => import('../admin/views/Xuanxue.vue'), meta: { permission: 'liuyao' } },
   { path: 'ziwei', name: 'AdminZiwei', component: () => import('../views/ziwei/Index.vue'), meta: { permission: 'ziwei' } },

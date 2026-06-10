@@ -96,9 +96,7 @@
 
       <div class="mobile-create-field">
         <label>出生城市</label>
-        <el-select v-model="form.region" filterable remote :remote-method="searchCityOptions" :loading="citySearchLoading" placeholder="选择出生城市（真太阳时）" clearable @change="onCitySelected">
-          <el-option v-for="c in cityOptions" :key="c.label" :label="c.label" :value="c.label" />
-        </el-select>
+        <CityCascader v-model="form.region" placeholder="选择出生城市（真太阳时）" @cityChange="onCityChange" />
       </div>
 
       <div class="mobile-create-field">
@@ -135,7 +133,7 @@
 import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { searchCities } from '../../api'
+import CityCascader from '../../components/CityCascader.vue'
 
 const MOBILE_BAZI_DRAFT_KEY = 'mobile-bazi-create-draft'
 
@@ -158,34 +156,9 @@ const form = ref({
   latitude: 30,
 })
 
-// 城市搜索
-const cityOptions = ref([])
-const citySearchLoading = ref(false)
-let citySearchTimer = null
-
-const searchCityOptions = (query) => {
-  clearTimeout(citySearchTimer)
-  if (!query) { cityOptions.value = []; return }
-  citySearchTimer = setTimeout(async () => {
-    citySearchLoading.value = true
-    try {
-      const res = await searchCities({ keyword: query })
-      if (res.code === 200) cityOptions.value = res.data || []
-    } catch {} finally {
-      citySearchLoading.value = false
-    }
-  }, 300)
-}
-
-const onCitySelected = (label) => {
-  const city = cityOptions.value.find(c => c.label === label)
-  if (city) {
-    form.value.longitude = city.lng
-    form.value.latitude = city.lat
-  } else {
-    form.value.longitude = 120
-    form.value.latitude = 30
-  }
+const onCityChange = (city) => {
+  form.value.longitude = city.lng
+  form.value.latitude = city.lat
 }
 
 const yearOptions = computed(() => { const arr = []; for (let y = 2100; y >= 1900; y--) arr.push(y); return arr })

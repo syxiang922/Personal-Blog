@@ -73,7 +73,7 @@ export const resetPassword = (id) => http.put(`/accounts/reset-password/${id}`)
 
 export const calculateBazi = (data) => http.post('/xuanxue/bazi/calculate', data)
 export const structureBazi = (sourceData) => http.post('/xuanxue/bazi/structure', { sourceData })
-export const inferShichen = (data) => http.post('/xuanxue/bazi/infer-shichen', data)
+export const inferShichen = (data) => http.post('/xuanxue/bazi/infer-shichen', data, { timeout: 360000 })
 export const getBaziHistory = (params) => http.get('/xuanxue/bazi/history', { params })
 export const getBaziHistoryDetail = (id) => http.get(`/xuanxue/bazi/history/${id}`)
 export const saveBaziSession = (id, session) => http.put(`/xuanxue/bazi/history/${id}/session`, { session })

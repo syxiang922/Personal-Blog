@@ -72,7 +72,10 @@
         </el-table-column>
         <el-table-column label="命盘" min-width="150">
           <template #default="{ row }">
-            <div class="chart-name">{{ row.xuanxueLog?.name || '未命名命盘' }}</div>
+            <div class="chart-name">
+              <el-tag v-if="row.xuanxueLog?.isShichenInfer" size="small" type="warning" class="chart-type-tag">反推</el-tag>
+              {{ row.xuanxueLog?.name || '未命名命盘' }}
+            </div>
           </template>
         </el-table-column>
         <el-table-column label="命盘生辰" min-width="150">
@@ -362,6 +365,13 @@ watch(logType, (val) => {
 .chart-name {
   font-weight: 700;
   color: #1e293b;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.chart-type-tag {
+  flex-shrink: 0;
 }
 
 .chart-meta {

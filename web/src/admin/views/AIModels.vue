@@ -176,7 +176,7 @@
             </el-table-column>
             <el-table-column label="今日已用/日限额" width="160" align="center">
               <template #default="{ row }">
-                <span class="inline-meta">{{ getKeyUsageText(row.api_key_id) }}</span>
+                <span class="inline-meta">{{ getRowUsageText(row) }}</span>
               </template>
             </el-table-column>
             <el-table-column label="状态" width="120" align="center">
@@ -376,10 +376,11 @@ const getKeyAllowedModelsText = keyId => {
   return key.allowed_models?.length ? key.allowed_models.join(', ') : '全部模型'
 }
 
-const getKeyUsageText = keyId => {
-  const key = findKeyById(keyId)
-  if (!keyId || !key) return '-'
-  return `${key.usage_count || 0} / ${key.rate_limit_per_day || 0}`
+const getRowUsageText = row => {
+  const key = findKeyById(row.api_key_id)
+  if (!row.api_key_id || !key) return '-'
+  const contextUsage = row._daily_usage || 0
+  return `${contextUsage} / ${key.rate_limit_per_day || 0}`
 }
 
 const getAvailableModelsForKey = keyId => {

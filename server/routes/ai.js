@@ -237,7 +237,6 @@ router.post('/external/chat', async (req, res) => {
     }
 
     const contextPrompts = {
-      bazi: loadSkill('bazi') || '你是一位精通八字命理的玄学大师，请用专业而易懂的语言进行解答。',
       meihua: loadSkill('meihua') || '你是一位精通梅花易数的大师，请根据用户的问题进行分析和解答。',
       liuyao: loadSkill('liuyao') || '你是一位精通六爻占卜的大师，请根据用户的问题进行分析和解答。',
       ziwei: loadSkill('ziwei') || '你是一位精通紫微斗数的大师，请根据用户的问题进行分析和解答。',

@@ -47,12 +47,31 @@ function normalizeAiSession(session) {
 }
 
 function parseAiJson(text = '') {
-  const trimmed = String(text || '').trim();
-  const clean = trimmed.startsWith('```')
-    ? trimmed.replace(/^```(?:json)?/i, '').replace(/```$/i, '').trim()
-    : trimmed;
-  const jsonText = clean.match(/\{[\s\S]*\}/)?.[0] || clean;
-  return JSON.parse(jsonText);
+  let s = String(text || '').trim();
+  // 去掉 markdown 代码块
+  s = s.replace(/^```(?:json)?\s*\n?/i, '').replace(/\n?```\s*$/i, '');
+  s = s.trim();
+
+  // 找最外层 { 到匹配的 }
+  let start = s.indexOf('{');
+  if (start < 0) throw new Error('未找到 JSON 对象');
+
+  let depth = 0;
+  let end = -1;
+  for (let i = start; i < s.length; i++) {
+    if (s[i] === '{') depth++;
+    else if (s[i] === '}') depth--;
+    if (depth === 0) { end = i; break; }
+  }
+  if (end < 0) throw new Error('JSON 括号不匹配');
+
+  const jsonText = s.substring(start, end + 1);
+  try {
+    return JSON.parse(jsonText);
+  } catch (e) {
+    console.error('parseAiJson 失败，原始内容:\n', s.substring(0, 800));
+    throw e;
+  }
 }
 
 const TIAN_GAN = ['甲', '乙', '丙', '丁', '戊', '己', '庚', '辛', '壬', '癸'];
@@ -1156,41 +1175,174 @@ exports.deleteHistory = async (req, res) => {
 
 exports.inferShichen = async (req, res) => {
   try {
-    const { name = '', gender = '男', year, month, day, events = [] } = req.body;
+    const { name = '', gender = '男', birthType = 'solar', year, month, day, events = [] } = req.body;
     if (!year || !month || !day) return res.json({ code: 400, msg: '请填写完整的出生日期' });
     if (!events || !events.length) return res.json({ code: 400, msg: '请至少提供一个历史事件' });
 
-    // 构造反推请求
-    const birthInfo = { year, month, day, gender, name };
-    const eventList = events.map(e => ({
-      year: e.year,
-      description: e.description,
-    }));
+    let solarY = parseInt(year); let solarM = parseInt(month); let solarD = parseInt(day);
+    if (birthType === 'lunar') {
+      const solar = lunarToSolar(solarY, solarM, solarD, false);
+      solarY = solar.year; solarM = solar.month; solarD = solar.day;
+    }
 
-    const prompt = `请根据以下信息推断出生时辰：
+    const y = solarY; const m = solarM; const d = solarD;
+    const eventTexts = events.map(e => `${e.year}年：${e.description}`).join('；');
 
-出生信息：
-- 出生年月日：${year}年${month}月${day}日
-- 性别：${gender}
-${name ? `- 姓名：${name}` : ''}
+    // 计算年月日柱（固定，不随时辰变化）
+    const yearGZ = getYearGanZhiBySolarDate(y, m, d);
+    const monthGZ = getMonthGanZhi(yearGZ.ganIndex, m, d);
+    const dayGZ = getDayGanZhi(y, m, d);
+    const dayNayin = getNayin(dayGZ.gan, dayGZ.zhi);
+    const dayMaster = dayGZ.gan;
 
-历史事件：
-${eventList.map((e, i) => `${i + 1}. ${e.year}年：${e.description}`).join('\n')}
+    // 日柱十神
+    const getHourGanShishen = (hourGan) => getShiShen(dayMaster, hourGan);
 
-请对12个时辰逐一分析，返回最可能的3个时辰。`;
+    // 时辰 -> 代表小时映射
+    const SHICHEN_HOURS = [23, 1, 3, 5, 7, 9, 11, 13, 15, 17, 19, 21];
+    const shichenTable = DI_ZHI.map((zhi, idx) => {
+      const hour = SHICHEN_HOURS[idx];
+      const hourGZ = getHourGanZhi(dayGZ.ganIndex, hour);
+      return {
+        shichen: zhi + '时',
+        shichenIdx: idx,
+        timeRange: `${String(hour).padStart(2, '0')}:00-${String((hour + 2) % 24).padStart(2, '0')}:00`,
+        pillars: `${yearGZ.gan}${yearGZ.zhi} ${monthGZ.gan}${monthGZ.zhi} ${dayGZ.gan}${dayGZ.zhi} ${hourGZ.gan}${hourGZ.zhi}`,
+        hourNayin: getNayin(hourGZ.gan, hourGZ.zhi),
+        hourShishen: `${getHourGanShishen(hourGZ.gan)}（天干）${getZhiShiShen(dayMaster, hourGZ.zhi)}（地支）`,
+      };
+    });
+
+    // 排大运（不随时辰变）
+    let dayunText = '';
+    let dayunYearRanges = [];
+    try {
+      const dayun = calcDaYun(yearGZ.ganIndex, monthGZ.ganIndex, monthGZ.zhiIndex, gender, y, m, d, {});
+      if (dayun && dayun.length) {
+        dayunYearRanges = dayun.slice(0, 8).map(du => ({ startYear: du.startYear, endYear: du.endYear, ganZhi: du.ganZhi }));
+        dayunText = dayun.slice(0, 8).map(du =>
+          `${du.startYear || '-'}年~${du.endYear || '-'}年 ${du.ganZhi || ''}运`
+        ).join('\n');
+      }
+    } catch {}
+
+    // 事件对应的流年和大运信息
+    const eventAnalysis = events.map(e => {
+      const eventYear = parseInt(e.year);
+      const du = dayunYearRanges.find(r => eventYear >= r.startYear && eventYear <= r.endYear);
+      const duInfo = du ? `（处于${du.ganZhi}大运，${du.startYear}~${du.endYear}）` : '（大运信息未匹配）';
+      // 流年干支
+      const lnGZ = getYearGanZhi(eventYear);
+      return `- ${e.year}年：${e.description}\n  流年：${lnGZ.gan}${lnGZ.zhi} ${duInfo}`;
+    }).join('\n');
+
+    const prompt = `## 固定命盘
+出生：${y}年${m}月${d}日  性别：${gender}  日主：${dayMaster}
+年柱：${yearGZ.gan}${yearGZ.zhi}（纳音${getNayin(yearGZ.gan, yearGZ.zhi)}）
+月柱：${monthGZ.gan}${monthGZ.zhi}（纳音${getNayin(monthGZ.gan, monthGZ.zhi)}）
+日柱：${dayGZ.gan}${dayGZ.zhi}（纳音${dayNayin}）
+
+## 大运排盘
+${dayunText}
+
+## 历史事件（含流年干支）
+${eventAnalysis}
+
+## 12 时辰候选
+${shichenTable.map(s => `${s.shichen}（${s.timeRange}）
+  四柱：${s.pillars}
+  时柱纳音：${s.hourNayin}
+  时柱十神：${s.hourShishen}`).join('\n')}
+
+## 评分指引
+你要对这 12 个时辰打分（0-100），选出 top 3。
+
+**事件是已经真实发生的，必然有 1-2 个时辰高度吻合（80+ 分）。请不要过于保守。**
+
+事件与时辰的对应逻辑：
+1. **事业/工作变动**：看事件年份流年干支是否与时柱十神（官杀、财星）呼应，是否正好处于关键大运节点
+2. **婚姻/感情**：看流年是否合动时柱桃花，时柱财官是否在事件年份被引动
+3. **生育**：看时柱子女星（食伤）在事件年份是否被流年引动
+4. **破财/健康/家庭变故**：看流年是否冲克时柱、或大运交接年份
+5. **学业/考试**：看时柱印星是否在事件年份为旺
+
+**时柱纳音特性**：
+- 纳音克日主 = 压力、竞争、变动
+- 纳音生日主 = 贵人、机遇、顺遂
+- 纳音同日主 = 平稳积累
+
+请在内心快速过一遍：事件年份流年干支配上每个时辰 → 哪个时辰的十神能解释最多事件 → 该时辰给 80+ 分 → 次优给 60-70 → 第三名给 40-55。
+
+返回 JSON（只 top 3，只输出 JSON，不要任何额外的文字。reason 中不要包含换行和引号）：
+{
+  "candidates": [
+    { "shichen": "X时", "shichenIdx": N, "timeRange": "HH:00-HH:00", "score": 88, "reason": "2-3句推理，一行写完不要换行" }
+  ],
+  "suggested": { "shichen": "X时", "shichenIdx": N },
+  "analysis": "1句话整体判断"
+}`;
 
     const aiResult = await callInternalContextChat({
       contextType: 'bazi_shichen_inference',
       messages: [{ role: 'user', content: prompt }],
       model: '',
-      timeoutMs: 120000,
+      timeoutMs: 180000,
     });
 
-    const result = parseAiJson(aiResult.text || aiResult);
-    await log('xuanxue', `时辰反推: ${name || '匿名'}, ${year}/${month}/${day}, 事件${events.length}个`, { req });
+    let result;
+    try {
+      result = parseAiJson(aiResult.text || aiResult);
+      // 修正 AI 可能返回错误的 shichenIdx
+      if (result?.candidates) {
+        result.candidates = result.candidates.map(c => {
+          const correctIdx = DI_ZHI.findIndex(z => c.shichen && c.shichen.startsWith(z));
+          if (correctIdx >= 0 && c.shichenIdx !== correctIdx) {
+            c.shichenIdx = correctIdx;
+          }
+          return c;
+        });
+      }
+      if (result?.suggested) {
+        const correctIdx = DI_ZHI.findIndex(z => result.suggested.shichen && result.suggested.shichen.startsWith(z));
+        if (correctIdx >= 0) result.suggested.shichenIdx = correctIdx;
+      }
+    } catch (parseErr) {
+      console.error('时辰反推 JSON 解析失败，原始内容:', (aiResult.text || '').substring(0, 500));
+      return res.json({ code: 500, msg: 'AI 返回内容格式异常，请重试' });
+    }
+
+    // 写入排盘记录，使玄学日志页可见
+    try {
+      const suggestedIdx = result?.suggested?.shichenIdx ?? result?.candidates?.[0]?.shichenIdx ?? 0;
+      const shichenHours = [23, 1, 3, 5, 7, 9, 11, 13, 15, 17, 19, 21];
+      const inferredHour = typeof suggestedIdx === 'number' ? (shichenHours[suggestedIdx] ?? 12) : 12;
+      const hourGZ = getHourGanZhi(dayGZ.ganIndex, inferredHour);
+      const sessionData = {
+        displayMessages: [
+          { role: 'user', content: `时辰反推请求：${eventTexts}` },
+          { role: 'assistant', content: `推断结果：最可能时辰为 ${result?.suggested?.shichen || '未知'}，匹配度 ${result?.candidates?.[0]?.score || '?'}%。${result?.analysis || ''}` },
+        ],
+        shichenResult: result,
+        events,
+      };
+      await db.BaziHistory.create({
+        name, gender,
+        birth_type: '阳历',
+        solar_year: y, solar_month: m, solar_day: d,
+        solar_hour: inferredHour, solar_minute: 0,
+        year_gan: yearGZ.gan, year_zhi: yearGZ.zhi,
+        month_gan: monthGZ.gan, month_zhi: monthGZ.zhi,
+        day_gan: dayGZ.gan, day_zhi: dayGZ.zhi,
+        hour_gan: hourGZ.gan, hour_zhi: hourGZ.zhi,
+        ai_session: JSON.stringify(sessionData),
+        user_id: req.user?.id || null,
+      });
+    } catch { /* 日志记录不影响主流程 */ }
+
+    await log('xuanxue', `时辰反推: ${name || '匿名'}, ${y}/${m}/${d}, 事件${events.length}个`, { req });
     res.json({ code: 200, data: result });
   } catch (e) {
-    console.error('时辰反推失败:', e);
-    res.json({ code: 500, msg: '时辰反推失败: ' + e.message });
+    console.error('时辰反推失败:', e.message || e);
+    res.json({ code: 500, msg: '时辰反推失败: ' + (e.message || '未知错误') });
   }
 };
