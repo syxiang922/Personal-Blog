@@ -59,7 +59,12 @@ function getShichenByHour(h) {
     [15, 17, '申'], [17, 19, '酉'], [19, 21, '戌'], [21, 23, '亥'],
   ];
   for (const [start, end, name] of shichenMap) {
-    if (normalizedH >= start || normalizedH < end) return name;
+    // 子时跨日特殊处理：23:00-00:59
+    if (start > end) {
+      if (normalizedH >= start || normalizedH < end) return name;
+    } else {
+      if (normalizedH >= start && normalizedH < end) return name;
+    }
   }
   return '子';
 }

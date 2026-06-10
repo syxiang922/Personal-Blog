@@ -124,7 +124,7 @@ const agents = computed(() => {
   return contexts.value.map(ctx => {
     const isAuto = !ctx.files || ctx.files.length === 0
     const boundFiles = isAuto
-      ? files.value.filter(f => f.category === ctx.category)
+      ? files.value.filter(f => f.category === ctx.category).map(f => ({ ...f, displayName: f.filename || f.path }))
       : ctx.files.map(fname => {
           const entry = fileLookup.value[ctx.category + '/' + fname]
           if (!entry) return { name: fname, displayName: fname, preview: '（文件不存在）', size: 0, path: fname, category: ctx.category, _missing: true }

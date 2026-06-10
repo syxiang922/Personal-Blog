@@ -188,6 +188,8 @@ router.post('/external/chat', async (req, res) => {
       style,
     } = req.body;
 
+    console.log('[AI请求调试] 收到请求 - style:', style, '| context_type:', context_type);
+
     let apiKey = null;
     let usageCount = 0;
 
@@ -308,6 +310,7 @@ router.post('/external/chat', async (req, res) => {
     // 追加风格提示（大白话/传统命理）
     const styleKey = style || 'plain';
     const stylePrompt = STYLE_PROMPTS[styleKey];
+    console.log('[AI风格调试] style参数:', style, '| styleKey:', styleKey, '| stylePrompt存在:', !!stylePrompt);
     if (stylePrompt) {
       systemContent = systemContent ? `${systemContent}\n\n${stylePrompt}` : stylePrompt;
     }
@@ -316,9 +319,16 @@ router.post('/external/chat', async (req, res) => {
     if (systemContent) {
       const existingSystemIdx = finalMessages.findIndex(message => message.role === 'system');
       if (existingSystemIdx >= 0) {
+        let existingContent = finalMessages[existingSystemIdx].content;
+        // 大白话模式下，覆盖命书体要求
+        if (styleKey === 'plain') {
+          existingContent = existingContent
+            .replace('整体文风尽量写成命书体，要求成段、有象、有判断、有提醒，不要只写简短清单。', '整体文风要求通俗易懂、口语化，禁用命理术语，用日常比喻代替。')
+            .replace('语言可以古雅一些，但必须现代人能看懂', '语言必须通俗易懂，完全口语化');
+        }
         finalMessages[existingSystemIdx] = {
           role: 'system',
-          content: `${systemContent}\n\n${finalMessages[existingSystemIdx].content}`,
+          content: `${systemContent}\n\n${existingContent}`,
         };
       } else {
         finalMessages.unshift({ role: 'system', content: systemContent });

@@ -38,7 +38,7 @@
             <div class="mobile-create-field">
               <label>出生时辰</label>
               <div class="mobile-date-picker" @click="mobileHourPickerVisible = true">
-                <span class="mobile-date-picker__value">{{ form.hour === -1 ? '时辰未知' : hourLabels[form.hour] }}</span>
+                <span class="mobile-date-picker__value">{{ form.hour === -1 ? '时辰未知' : hourLabels[form.hour] }}{{ form.minute !== undefined ? ':' + String(form.minute).padStart(2, '0') : '' }}</span>
                 <svg class="mobile-date-picker__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>
               </div>
             </div>
@@ -874,8 +874,8 @@
               <strong class="mobile-picker-header__title">选择出生时辰</strong>
               <button class="mobile-picker-header__btn mobile-picker-header__btn--confirm" @click="confirmHourPicker">确定</button>
             </div>
-            <div class="mobile-picker-body" style="justify-content: center;">
-              <div class="mobile-picker-column mobile-picker-column--single" ref="pickerHourRef" @scroll="onHourPickerScroll">
+            <div class="mobile-picker-body">
+              <div class="mobile-picker-column" ref="pickerHourRef" @scroll="onHourPickerScroll">
                 <div class="mobile-picker-column__pad"></div>
                 <div
                   :class="['mobile-picker-column__item', { 'mobile-picker-column__item--active': pickerTempHour === -1 }]"
@@ -893,6 +893,18 @@
                 >
                   <span class="hour-label">{{ String(h - 1).padStart(2, '0') }}时</span>
                   <span class="hour-desc">{{ hourDescs[h - 1] }}</span>
+                </div>
+                <div class="mobile-picker-column__pad"></div>
+              </div>
+              <div class="mobile-picker-column mobile-picker-column--minute" v-if="pickerTempHour >= 0">
+                <div class="mobile-picker-column__pad"></div>
+                <div
+                  v-for="m in 12"
+                  :key="'m' + (m - 1) * 5"
+                  :class="['mobile-picker-column__item', { 'mobile-picker-column__item--active': pickerTempMinute === (m - 1) * 5 }]"
+                  @click="pickerTempMinute = (m - 1) * 5"
+                >
+                  <span class="hour-label">:{{ String((m - 1) * 5).padStart(2, '0') }}</span>
                 </div>
                 <div class="mobile-picker-column__pad"></div>
               </div>
@@ -953,7 +965,7 @@
             <div class="mobile-create-field">
               <label>出生时辰</label>
               <div class="mobile-date-picker" @click="mobileHourPickerVisible = true">
-                <span class="mobile-date-picker__value">{{ hourLabels[form.hour] }}</span>
+                <span class="mobile-date-picker__value">{{ form.hour === -1 ? '时辰未知' : hourLabels[form.hour] }}{{ form.minute !== undefined ? ':' + String(form.minute).padStart(2, '0') : '' }}</span>
                 <svg class="mobile-date-picker__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>
               </div>
             </div>
@@ -963,6 +975,14 @@
                 <button type="button" :class="['style-switch__btn', { 'style-switch__btn--active': form.birthType === 'solar' }]" @click="form.birthType = 'solar'">阳历</button>
                 <button type="button" :class="['style-switch__btn', { 'style-switch__btn--active': form.birthType === 'lunar' }]" @click="form.birthType = 'lunar'">农历</button>
               </div>
+            </div>
+          </div>
+          <!-- 时辰未知提示 -->
+          <div v-if="form.hour === -1" class="mobile-shichen-unknown">
+            <div class="mobile-shichen-unknown__text">时辰未知可能影响排盘准确性</div>
+            <div class="mobile-shichen-unknown__actions">
+              <button type="button" class="mobile-shichen-unknown__btn mobile-shichen-unknown__btn--primary" @click="startShichenInference">开始反推</button>
+              <button type="button" class="mobile-shichen-unknown__btn mobile-shichen-unknown__btn--skip" @click="form.hour = 12">跳过，也不清楚</button>
             </div>
           </div>
 
@@ -1432,6 +1452,7 @@ const hourDescs = [
 ]
 const mobileHourPickerVisible = ref(false)
 const pickerTempHour = ref(form.value.hour)
+const pickerTempMinute = ref(form.value.minute || 0)
 const pickerHourRef = ref(null)
 
 const onCityChange = (city) => {
@@ -1468,12 +1489,16 @@ const onHourPickerScroll = () => {
 
 const confirmHourPicker = () => {
   form.value.hour = pickerTempHour.value
+  if (pickerTempHour.value >= 0) {
+    form.value.minute = pickerTempMinute.value
+  }
   mobileHourPickerVisible.value = false
 }
 
 watch(mobileHourPickerVisible, (visible) => {
   if (visible) {
     pickerTempHour.value = form.value.hour
+    pickerTempMinute.value = form.value.minute || 0
     nextTick(() => scrollToHourActive())
   }
 })
@@ -1975,11 +2000,12 @@ const buildBirthText = data =>
 
 const BAZI_OUTPUT_GUARD = [
   '当前页面已经单独展示了基本信息与排盘结果。',
-  '回答时不要重复“基本信息与前提”与“排盘结果”两大部分。',
+  '回答时不要重复"基本信息与前提"与"排盘结果"两大部分。',
   '请按 4 个大段输出：1、解析；2、整体；3、大运；4、今年以及未来五年。',
   '整体文风尽量写成命书体，要求成段、有象、有判断、有提醒，不要只写简短清单。',
   '不要输出 --- 分隔线。',
   '不要整段重复抄写四柱、纳音、日元、月令等卡片字段。',
+  '可以使用**加粗**强调重点，但禁止使用`代码`、*斜体*等其他markdown符号。',
 ].join('\n')
 
 const buildStructuredPrompt = data => {
@@ -2015,19 +2041,14 @@ const buildInitialMarkdownPrompt = (data, structured) => {
   const nayin = reference.nayin || {}
   const thisYear = new Date().getFullYear()
   return [
-    '请基于下面这份已经确定好的八字命盘，输出自然、易读的 Markdown 解读。',
+    '请基于下面这份已经确定好的八字命盘，输出自然、易读的解读。',
     '不要返回 JSON，不要重复改写这份命盘字段，保持四柱、纳音、格局、旺衰、用神结论一致。',
-    '请按“命书”风格组织全文，语言可以古雅一些，但必须现代人能看懂，避免空泛套话。',
-    '请至少覆盖：命盘技法解析、整体人生主线、前六步大运、今年与未来五年走势。',
-    '大运部分不要写满全部大运，只写前 6 步大运即可。',
-    '流年部分必须先详写今年，再逐年写未来五年，每年都要写重点事项、风险点、适合发力的方向。',
-    '请保持语气专业、克制，不要把命理判断写成绝对事实。',
-    '最后必须提醒：仅供娱乐参考，不构成现实决策依据。',
+    '可以使用**加粗**强调重点，但禁止使用`代码`、*斜体*、---分隔线等其他markdown符号。',
+    '请按"命书"风格组织全文，语言可以古雅一些，但必须现代人能看懂，避免空泛套话。',
     '',
     `当前是${thisYear}年，在提到流年、大运、未来时间时请以${thisYear}年为基准计算。`,
     '',
     '以下是已经确定的命盘摘要：',
-    `姓名：${data.name || '未命名'}`,
     `性别：${data.gender || '未知'}`,
     `历法：${form.value.birthType === 'lunar' ? '农历' : '阳历'}`,
     `出生时间：${buildBirthText(data)}`,
@@ -2043,11 +2064,10 @@ const buildInitialMarkdownPrompt = (data, structured) => {
     `流年参考：${Array.isArray(data.liuNian) && data.liuNian.length ? data.liuNian.slice(0, 8).map(item => `${item.year || '-'}年${item.ganZhi || '-'}`).join('；') : '-'}`,
     '',
     '请按以下顺序输出：',
-    '1. 解析：只写命盘技法层面的判断依据，如旺衰、格局、用忌、结构重点。',
-    '2. 整体：只写整个人生主线，涵盖性格气质、事业、财运、感情、健康等总体判断。',
-    '3. 大运：只写前 6 步大运，每步含象意、主线、宜忌与建议。',
-    `4. 今年以及未来五年：先写${thisYear}年，再写${thisYear + 1}年至${thisYear + 5}年逐年走势与提醒。`,
-    '最后在第 4 段结尾顺带加一句免责声明即可，不要另起免责声明大段。',
+    '1. 解析：命盘技法层面的判断依据，如旺衰、格局、用忌、结构重点。',
+    '2. 整体：人生主线总论，必须涵盖以下维度——性格气质、事业方向与成就、财运高低、财富等级（贫富层次）、感情婚姻、身体健康、情色桃花。',
+    '3. 大运：前 6 步大运，每步大运需详细展开，包含：大运干支象意、该运主线运势、事业财运感情健康各维度变化、吉凶宜忌、关键流年提示。',
+    `4. 今年以及未来五年：先详写${thisYear}年（包含事业、财运、感情、健康各方面），再逐年详写${thisYear + 1}年至${thisYear + 5}年，每年需写明整体基调、重点事项、风险点、适合发力的方向。`,
   ].join('\n')
 }
 
@@ -5477,6 +5497,11 @@ onBeforeUnmount(() => {
   .mobile-picker-column--single {
     max-width: 260px;
     margin: 0 auto;
+  }
+
+  .mobile-picker-column--minute {
+    max-width: 100px;
+    border-left: 1px solid #f0ebe6;
   }
 
   .mobile-picker-column__item .hour-label {
