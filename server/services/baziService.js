@@ -1199,7 +1199,7 @@ exports.inferShichen = async (req, res) => {
     // 日柱十神
     const getHourGanShishen = (hourGan) => getShiShen(dayMaster, hourGan);
 
-    // 时辰 -> 代表小时映射
+    // 时辰 -> 代表小时映射。申时为 15:00-17:00，未时为 13:00-15:00。
     const SHICHEN_HOURS = [23, 1, 3, 5, 7, 9, 11, 13, 15, 17, 19, 21];
     const shichenTable = DI_ZHI.map((zhi, idx) => {
       const hour = SHICHEN_HOURS[idx];
@@ -1273,6 +1273,7 @@ ${shichenTable.map(s => `${s.shichen}（${s.timeRange}）
 - 纳音同日主 = 平稳积累
 
 请在内心快速过一遍：事件年份流年干支配上每个时辰 → 哪个时辰的十神能解释最多事件 → 该时辰给 80+ 分 → 次优给 60-70 → 第三名给 40-55。
+同一份出生日期、性别和历史事件，必须给出稳定一致的排序；相同的输入必须产出完全相同的 top 3 排序，不可因措辞细微变化随机更换第一名。请严格按照事件与时柱的命理逻辑推导，不要做任何随机猜测。
 
 返回 JSON（只 top 3，只输出 JSON，不要任何额外的文字。reason 中不要包含换行和引号）：
 {
@@ -1287,7 +1288,8 @@ ${shichenTable.map(s => `${s.shichen}（${s.timeRange}）
       contextType: 'bazi_shichen_inference',
       messages: [{ role: 'user', content: prompt }],
       model: '',
-      timeoutMs: 180000,
+      timeoutMs: 360000,
+      temperature: 0,
     });
 
     let result;
@@ -1300,12 +1302,29 @@ ${shichenTable.map(s => `${s.shichen}（${s.timeRange}）
           if (correctIdx >= 0 && c.shichenIdx !== correctIdx) {
             c.shichenIdx = correctIdx;
           }
+          const idx = Number(c.shichenIdx);
+          if (Number.isFinite(idx) && shichenTable[idx]) {
+            c.shichenIdx = idx;
+            c.shichen = shichenTable[idx].shichen;
+            c.timeRange = shichenTable[idx].timeRange;
+            c.hour = SHICHEN_HOURS[idx];
+          }
+          c.score = Math.max(0, Math.min(100, Number(c.score) || 0));
           return c;
-        });
+        }).sort((a, b) => (Number(b.score) || 0) - (Number(a.score) || 0)).slice(0, 3);
       }
-      if (result?.suggested) {
+      if (result?.candidates?.length) {
+        result.suggested = {
+          shichen: result.candidates[0].shichen,
+          shichenIdx: result.candidates[0].shichenIdx,
+          hour: result.candidates[0].hour,
+        };
+      } else if (result?.suggested) {
         const correctIdx = DI_ZHI.findIndex(z => result.suggested.shichen && result.suggested.shichen.startsWith(z));
-        if (correctIdx >= 0) result.suggested.shichenIdx = correctIdx;
+        if (correctIdx >= 0) {
+          result.suggested.shichenIdx = correctIdx;
+          result.suggested.hour = SHICHEN_HOURS[correctIdx];
+        }
       }
     } catch (parseErr) {
       console.error('时辰反推 JSON 解析失败，原始内容:', (aiResult.text || '').substring(0, 500));
@@ -1314,9 +1333,8 @@ ${shichenTable.map(s => `${s.shichen}（${s.timeRange}）
 
     // 写入排盘记录，使玄学日志页可见
     try {
-      const suggestedIdx = result?.suggested?.shichenIdx ?? result?.candidates?.[0]?.shichenIdx ?? 0;
-      const shichenHours = [23, 1, 3, 5, 7, 9, 11, 13, 15, 17, 19, 21];
-      const inferredHour = typeof suggestedIdx === 'number' ? (shichenHours[suggestedIdx] ?? 12) : 12;
+      const suggestedIdx = Number(result?.suggested?.shichenIdx ?? result?.candidates?.[0]?.shichenIdx ?? 0);
+      const inferredHour = Number.isFinite(suggestedIdx) ? (SHICHEN_HOURS[suggestedIdx] ?? 12) : 12;
       const hourGZ = getHourGanZhi(dayGZ.ganIndex, inferredHour);
       const sessionData = {
         displayMessages: [
@@ -1344,6 +1362,7 @@ ${shichenTable.map(s => `${s.shichen}（${s.timeRange}）
     res.json({ code: 200, data: result });
   } catch (e) {
     console.error('时辰反推失败:', e.message || e);
-    res.json({ code: 500, msg: '时辰反推失败: ' + (e.message || '未知错误') });
+    const isTimeout = e.message && (e.message.includes('timeout') || e.message.includes('ETIMEDOUT') || e.message.includes('504'));
+    res.json({ code: 500, msg: isTimeout ? '反推超时，AI 分析时间过长，请减少事件条数后重试，或稍后再试' : '时辰反推失败: ' + (e.message || '未知错误') });
   }
 };

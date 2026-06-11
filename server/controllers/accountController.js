@@ -46,6 +46,8 @@ exports.list = async (req, res) => {
         xuanxue_followup_used_total: quota.followupUsed,
         xuanxue_chart_used_today: quota.chartUsed,
         xuanxue_followup_used_today: quota.followupUsed,
+        shared_limit: quota.sharedLimit,
+        total_used: quota.totalUsed,
       };
     }));
 

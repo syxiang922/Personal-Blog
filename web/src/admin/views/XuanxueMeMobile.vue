@@ -81,6 +81,13 @@
           </div>
           <em>进入</em>
         </RouterLink>
+        <div class="mobile-me-action mobile-me-action--danger" @click="handleLogout">
+          <div>
+            <strong>退出登录</strong>
+            <span>切换账号或重新登录</span>
+          </div>
+          <em>退出</em>
+        </div>
       </div>
     </section>
 
@@ -90,9 +97,14 @@
 
 <script setup>
 import { onMounted, ref, computed } from 'vue'
-import { ElMessage } from 'element-plus'
+import { useRouter } from 'vue-router'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import { getMyQuota, getProfile } from '../../api'
+import { useUserStore } from '../../stores/user'
 import MobileXuanxueTabBar from '../../components/MobileXuanxueTabBar.vue'
+
+const router = useRouter()
+const userStore = useUserStore()
 
 const profile = ref({ nickname: '', email: '', roleName: '', avatar: '' })
 const quota = ref({ chartLimit: 0, followupLimit: 0, chartUsed: 0, followupUsed: 0, sharedLimit: 0, totalUsed: 0 })
@@ -137,6 +149,20 @@ const loadData = async () => {
     }
   } catch (error) {
     ElMessage.error(error.message || '加载账户信息失败')
+  }
+}
+
+const handleLogout = async () => {
+  try {
+    await ElMessageBox.confirm('确定要退出登录吗？', '退出确认', {
+      confirmButtonText: '退出',
+      cancelButtonText: '取消',
+      type: 'warning',
+    })
+    userStore.logout()
+    router.push('/login')
+  } catch {
+    // 用户取消
   }
 }
 
@@ -374,5 +400,17 @@ onMounted(loadData)
   color: #b45309;
   font-size: 12px;
   font-weight: 700;
+}
+
+.mobile-me-action--danger {
+  cursor: pointer;
+}
+
+.mobile-me-action--danger strong {
+  color: #dc2626;
+}
+
+.mobile-me-action--danger em {
+  color: #dc2626;
 }
 </style>

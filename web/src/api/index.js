@@ -37,6 +37,7 @@ export const setSiteConfig = (data) => http.post('/config', data)
 
 export const login = (data) => http.post('/auth/login', data)
 export const register = (data) => http.post('/auth/register', data)
+export const resetPasswordByCode = (data) => http.post('/auth/reset-password-by-code', data)
 export const getProfile = () => http.get('/auth/profile')
 export const updateProfile = (data) => http.put('/auth/profile', data)
 export const changePassword = (data) => http.put('/auth/change-password', data)

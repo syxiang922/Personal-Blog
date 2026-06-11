@@ -189,7 +189,7 @@ function extractResponseText(data, isAnthropic) {
   return data?.choices?.[0]?.message?.content || '';
 }
 
-async function callInternalContextChat({ contextType, messages, model: requestedModel = '', timeoutMs = 90000 }) {
+async function callInternalContextChat({ contextType, messages, model: requestedModel = '', timeoutMs = 90000, temperature }) {
   const contextConfig = await resolveInternalContextConfig(contextType);
   const resolvedContextType = resolveContextKey(contextType);
   const prepared = contextConfig?.apiKeyId
@@ -243,7 +243,7 @@ async function callInternalContextChat({ contextType, messages, model: requested
     const body = {
       model: modelRecord.model,
       messages: finalMessages,
-      temperature: modelRecord.temperature || 0.9,
+      temperature: Number.isFinite(Number(temperature)) ? Number(temperature) : (modelRecord.temperature || 0.9),
       max_tokens: db.AiModel.normalizeMaxTokens(modelRecord.max_tokens),
     };
     if (modelRecord.enable_thinking) body.enable_thinking = true;

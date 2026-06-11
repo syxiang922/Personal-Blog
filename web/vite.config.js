@@ -28,6 +28,10 @@ export default defineConfig({
         },
       },
     },
+    // 确保文件名带 content hash，强制浏览器在更新时加载新文件
+    chunkFileNames: 'assets/[name]-[hash].js',
+    entryFileNames: 'assets/[name]-[hash].js',
+    assetFileNames: 'assets/[name]-[hash][extname]',
   },
   server: {
     host: '0.0.0.0',

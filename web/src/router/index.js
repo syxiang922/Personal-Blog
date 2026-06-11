@@ -48,6 +48,7 @@ const routes = [
       { path: 'about', name: 'About', component: () => import('../views/About.vue') },
       { path: 'login', name: 'Login', component: () => import('../views/auth/Login.vue') },
       { path: 'register', name: 'Register', component: () => import('../views/auth/Register.vue') },
+      { path: 'forgot-password', name: 'ForgotPassword', component: () => import('../views/auth/ForgotPassword.vue') },
     ],
   },
   {

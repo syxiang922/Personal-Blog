@@ -75,14 +75,14 @@ async function sendVerifyCode(toEmail) {
 
 async function verifyCode(email, code) {
   const record = await db.EmailCode.findOne({ where: { email } });
-  if (!record) return false;
-  if (record.code !== code) return false;
+  if (!record) return { valid: false, reason: 'no_record' };
+  if (record.code !== code) return { valid: false, reason: 'code_mismatch' };
   if (Date.now() > record.expires) {
     await record.destroy();
-    return false;
+    return { valid: false, reason: 'expired' };
   }
   await record.destroy();
-  return true;
+  return { valid: true };
 }
 
 module.exports = { getTransporter, sendVerifyCode, verifyCode };

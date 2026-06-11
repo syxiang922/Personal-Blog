@@ -71,6 +71,19 @@ server {
     root /path/to/web/dist;
     index index.html;
 
+    # index.html 禁用缓存，确保用户始终加载最新版本
+    location = /index.html {
+        add_header Cache-Control "no-cache, no-store, must-revalidate";
+        add_header Pragma "no-cache";
+        add_header Expires 0;
+    }
+
+    # 静态资源（带 hash 的 JS/CSS）长缓存
+    location /assets/ {
+        expires 1y;
+        add_header Cache-Control "public, immutable";
+    }
+
     location / {
         try_files $uri $uri/ /index.html;
     }
@@ -81,6 +94,11 @@ server {
         proxy_set_header Host $host;
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+
+        # 时辰反推等 AI 接口耗时较长，需要增大超时
+        proxy_connect_timeout 300s;
+        proxy_send_timeout 360s;
+        proxy_read_timeout 360s;
     }
 
     # 上传文件

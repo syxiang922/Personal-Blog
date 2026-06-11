@@ -79,7 +79,7 @@
           </el-dropdown>
         </div>
       </header>
-      <main :class="['admin-main', { 'admin-main--mobile-xuanxue': shouldUseMobileXuanxueLayout }]">
+      <main ref="mainRef" :class="['admin-main', { 'admin-main--mobile-xuanxue': shouldUseMobileXuanxueLayout }]">
         <router-view v-slot="{ Component }">
           <keep-alive :include="cachedViews">
             <component :is="Component" />
@@ -91,7 +91,7 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, onBeforeUnmount, markRaw } from 'vue'
+import { ref, computed, watch, onMounted, onBeforeUnmount, markRaw } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useRouter, useRoute } from 'vue-router'
 import { useUserStore } from '../stores/user'
@@ -119,8 +119,16 @@ const collapsed = ref(false)
 const permissions = ref([])
 const menus = ref([])
 const isMobileViewport = ref(false)
+const mainRef = ref(null)
 
 const activeMenu = computed(() => route.path)
+
+// 路由切换时滚动主内容区到顶部
+watch(() => route.path, () => {
+  if (mainRef.value) {
+    mainRef.value.scrollTop = 0
+  }
+})
 
 const avatarUrl = computed(() => {
   const url = user.value?.avatar
@@ -135,6 +143,7 @@ const isMobileXuanxueRoute = computed(() => [
   '/admin/xuanxue-home',
   '/admin/bazi',
   '/admin/bazi/create',
+  '/admin/bazi/shichen',
   '/admin/meihua',
   '/admin/liuyao',
   '/admin/ziwei',
@@ -292,7 +301,9 @@ onBeforeUnmount(() => {
 <style scoped>
 .admin-layout {
   display: flex;
-  min-height: 100vh;
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
   background: #f8fafc;
 }
 
@@ -393,6 +404,7 @@ onBeforeUnmount(() => {
   display: flex;
   flex-direction: column;
   min-width: 0;
+  min-height: 0;
 }
 
 .admin-header {
@@ -469,6 +481,7 @@ onBeforeUnmount(() => {
   flex: 1;
   padding: 24px;
   overflow-y: auto;
+  min-height: 0;
 }
 
 @media (max-width: 768px) {

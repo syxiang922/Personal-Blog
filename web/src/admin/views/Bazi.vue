@@ -3129,13 +3129,30 @@ onActivated(() => {
     updateViewportState()
   }
   fetchHistory()
-  const shichenHour = sessionStorage.getItem('shichen-infer-result-hour')
-  if (shichenHour !== null) {
+  const shichenResultRaw = sessionStorage.getItem('shichen-infer-result-hour')
+  if (shichenResultRaw !== null) {
     sessionStorage.removeItem('shichen-infer-result-hour')
-    const idx = Number(shichenHour)
-    const SHICHEN_TO_HOUR = [23, 1, 3, 5, 7, 9, 11, 13, 15, 17, 19, 21]
-    if (Number.isFinite(idx) && idx >= 0 && idx <= 11) {
-      form.value.hour = SHICHEN_TO_HOUR[idx] ?? 12
+    try {
+      const shichenResult = JSON.parse(shichenResultRaw)
+      // 优先使用 hour 字段（由 ShichenInference.vue 写入），其次用 shichenIdx 映射
+      const SHICHEN_TO_HOUR = [23, 1, 3, 5, 7, 9, 11, 13, 15, 17, 19, 21]
+      let hour = Number(shichenResult.hour)
+      if (!Number.isFinite(hour)) {
+        const idx = Number(shichenResult.shichenIdx)
+        if (Number.isFinite(idx) && idx >= 0 && idx <= 11) {
+          hour = SHICHEN_TO_HOUR[idx]
+        }
+      }
+      if (Number.isFinite(hour)) {
+        form.value.hour = hour
+      }
+    } catch (e) {
+      // 兼容旧格式：直接存的纯数字
+      const idx = Number(shichenResultRaw)
+      const SHICHEN_TO_HOUR = [23, 1, 3, 5, 7, 9, 11, 13, 15, 17, 19, 21]
+      if (Number.isFinite(idx) && idx >= 0 && idx <= 11) {
+        form.value.hour = SHICHEN_TO_HOUR[idx] ?? 12
+      }
     }
   }
 })

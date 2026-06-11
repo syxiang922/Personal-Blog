@@ -28,6 +28,15 @@
         <span class="shichen-birth-info__dot">·</span>
         <span>{{ birthInfo.year }}年{{ birthInfo.month }}月{{ birthInfo.day }}日</span>
       </div>
+      <div class="shichen-birth-edit">
+        <el-select v-model="birthInfo.birthType" class="shichen-birth-edit__type" @change="persistBirthInfo">
+          <el-option label="阳历" value="solar" />
+          <el-option label="农历" value="lunar" />
+        </el-select>
+        <el-input-number v-model="birthInfo.year" :min="1900" :max="2100" :step="1" controls-position="right" @change="persistBirthInfo" />
+        <el-input-number v-model="birthInfo.month" :min="1" :max="12" :step="1" controls-position="right" @change="persistBirthInfo" />
+        <el-input-number v-model="birthInfo.day" :min="1" :max="31" :step="1" controls-position="right" @change="persistBirthInfo" />
+      </div>
     </section>
 
     <section v-if="!result" class="shichen-form-card">
@@ -100,7 +109,7 @@
           <div class="shichen-candidate__bar-fill" :style="{ width: c.score + '%' }"></div>
         </div>
         <p class="shichen-candidate__reason">{{ c.reason }}</p>
-        <button v-if="idx === 0" type="button" class="shichen-candidate__use" @click="selectShichen(c.shichenIdx)">
+        <button v-if="idx === 0" type="button" class="shichen-candidate__use" @click="selectShichen(c)">
           使用此时辰排盘
         </button>
       </div>
@@ -120,6 +129,7 @@ import { inferShichen } from '../../api'
 
 const SHICHEN_BIRTH_KEY = 'shichen-infer-birth-info'
 const SHICHEN_RESULT_KEY = 'shichen-infer-result-hour'
+const SHICHEN_TO_HOUR = [23, 1, 3, 5, 7, 9, 11, 13, 15, 17, 19, 21]
 
 const router = useRouter()
 const loading = ref(false)
@@ -154,12 +164,24 @@ onMounted(() => {
     const raw = sessionStorage.getItem(SHICHEN_BIRTH_KEY)
     if (raw) {
       birthInfo.value = JSON.parse(raw)
+      birthInfo.value.birthType = birthInfo.value.birthType || 'solar'
     }
   } catch {}
   if (!birthInfo.value) {
     ElMessage.warning('缺少出生信息，请返回重新填写')
   }
 })
+
+const persistBirthInfo = () => {
+  if (!birthInfo.value) return
+  sessionStorage.setItem(SHICHEN_BIRTH_KEY, JSON.stringify({
+    ...birthInfo.value,
+    year: Number(birthInfo.value.year),
+    month: Number(birthInfo.value.month),
+    day: Number(birthInfo.value.day),
+    birthType: birthInfo.value.birthType || 'solar',
+  }))
+}
 
 const addEvent = () => {
   if (!newEvent.value.description) return
@@ -180,6 +202,14 @@ const submitInfer = async () => {
     ElMessage.warning('缺少出生信息')
     return
   }
+  if (!birthInfo.value.year || !birthInfo.value.month || !birthInfo.value.day) {
+    ElMessage.warning('请填写完整的出生日期（年、月、日）')
+    return
+  }
+  if (birthInfo.value.year < 1900 || birthInfo.value.year > 2100) {
+    ElMessage.warning('请输入合理的出生年份（1900-2100）')
+    return
+  }
   loading.value = true
   startTimers()
   try {
@@ -187,9 +217,9 @@ const submitInfer = async () => {
       name: birthInfo.value.name,
       gender: birthInfo.value.gender,
       birthType: birthInfo.value.birthType || 'solar',
-      year: birthInfo.value.year,
-      month: birthInfo.value.month,
-      day: birthInfo.value.day,
+      year: Number(birthInfo.value.year),
+      month: Number(birthInfo.value.month),
+      day: Number(birthInfo.value.day),
       events: events.value,
     })
     if (res.code === 200) {
@@ -198,7 +228,10 @@ const submitInfer = async () => {
       ElMessage.error(res.msg || '反推失败')
     }
   } catch (e) {
-    const msg = e?.response?.data?.msg || e?.message || '反推请求失败'
+    const status = e?.response?.status
+    const msg = status === 504
+      ? '反推耗时较长，请稍后重试，或先减少事件条数再试'
+      : (e?.response?.data?.msg || e?.message || '反推请求失败')
     ElMessage.error(msg)
   } finally {
     stopTimers()
@@ -206,8 +239,16 @@ const submitInfer = async () => {
   }
 }
 
-const selectShichen = (shichenIdx) => {
-  sessionStorage.setItem(SHICHEN_RESULT_KEY, String(shichenIdx))
+const selectShichen = (candidate) => {
+  const idx = Number(candidate?.shichenIdx)
+  const hour = Number.isFinite(Number(candidate?.hour)) ? Number(candidate.hour) : SHICHEN_TO_HOUR[idx]
+  persistBirthInfo()
+  sessionStorage.setItem(SHICHEN_RESULT_KEY, JSON.stringify({
+    shichenIdx: idx,
+    hour: Number.isFinite(hour) ? hour : 12,
+    shichen: candidate?.shichen || '',
+    timeRange: candidate?.timeRange || '',
+  }))
   router.push('/admin/bazi')
 }
 
@@ -399,6 +440,17 @@ const goBack = () => {
 
 .shichen-birth-info__dot {
   color: #d6d3d1;
+}
+
+.shichen-birth-edit {
+  display: grid;
+  grid-template-columns: 120px repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 16px;
+}
+
+.shichen-birth-edit__type {
+  width: 100%;
 }
 
 .shichen-desc {
@@ -811,6 +863,10 @@ const goBack = () => {
   }
 
   .shichen-add {
+    grid-template-columns: 1fr;
+  }
+
+  .shichen-birth-edit {
     grid-template-columns: 1fr;
   }
 

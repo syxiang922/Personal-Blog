@@ -19,6 +19,10 @@
           <el-form-item label="密码">
             <el-input v-model="loginForm.password" type="password" placeholder="请输入密码" show-password size="large" @keyup.enter="handleLogin" />
           </el-form-item>
+          <div class="auth-options">
+            <el-checkbox v-model="loginForm.remember">记住密码</el-checkbox>
+            <router-link to="/forgot-password" class="forgot-link">忘记密码？</router-link>
+          </div>
           <el-button type="primary" @click="handleLogin" :loading="loading" style="width:100%" size="large" class="submit-btn">
             登 录
           </el-button>
@@ -32,16 +36,30 @@
 </template>
 
 <script setup>
-import { ref, reactive } from 'vue'
+import { ref, reactive, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { login } from '../../api'
 import { useUserStore } from '../../stores/user'
 import { ElMessage } from 'element-plus'
 
+const REMEMBER_KEY = 'login-remember'
+
 const router = useRouter()
 const userStore = useUserStore()
 const loading = ref(false)
-const loginForm = reactive({ account: '', password: '' })
+const loginForm = reactive({ account: '', password: '', remember: false })
+
+onMounted(() => {
+  try {
+    const saved = localStorage.getItem(REMEMBER_KEY)
+    if (saved) {
+      const data = JSON.parse(saved)
+      loginForm.account = data.account || ''
+      loginForm.password = data.password || ''
+      loginForm.remember = true
+    }
+  } catch {}
+})
 
 async function handleLogin() {
   if (!loginForm.account || !loginForm.password) return ElMessage.warning('请填写完整')
@@ -49,6 +67,12 @@ async function handleLogin() {
   try {
     const res = await login({ account: loginForm.account, password: loginForm.password })
     if (res.code === 200) {
+      // 记住密码：存入 localStorage；否则清除
+      if (loginForm.remember) {
+        localStorage.setItem(REMEMBER_KEY, JSON.stringify({ account: loginForm.account, password: loginForm.password }))
+      } else {
+        localStorage.removeItem(REMEMBER_KEY)
+      }
       userStore.setLogin(res.data.token, res.data.user)
       ElMessage.success('登录成功')
       const perms = res.data.user.permissions || []
@@ -141,6 +165,20 @@ async function handleLogin() {
   font-size: 14px;
 }
 .auth-form { margin-bottom: 24px; }
+.auth-options {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 20px;
+}
+.forgot-link {
+  font-size: 13px;
+  color: var(--primary);
+  text-decoration: none;
+}
+.forgot-link:hover {
+  text-decoration: underline;
+}
 .submit-btn {
   background: var(--primary-bg) !important;
   border: none !important;

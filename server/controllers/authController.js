@@ -17,9 +17,14 @@ exports.register = async (req, res) => {
       return res.json({ code: 400, msg: '请输入邮箱验证码' });
     }
 
-    const codeValid = await verifyCode(email, code);
-    if (!codeValid) {
-      return res.json({ code: 400, msg: '验证码错误或已过期' });
+    const codeResult = await verifyCode(email, code);
+    if (!codeResult.valid) {
+      const msgs = {
+        no_record: '验证码不存在，请重新获取',
+        code_mismatch: '验证码错误，请检查后重试',
+        expired: '验证码已过期，请重新获取',
+      };
+      return res.json({ code: 400, msg: msgs[codeResult.reason] || '验证码错误或已过期' });
     }
 
     const exists = await db.User.findOne({ where: { [Op.or]: [{ email }, { nickname }] } });
@@ -170,6 +175,40 @@ exports.changePassword = async (req, res) => {
     await user.save();
     await log('admin', `修改密码: ${user.nickname}`, { req });
     res.json({ code: 200, msg: '密码修改成功' });
+  } catch (error) {
+    res.json({ code: 500, msg: error.message });
+  }
+};
+
+exports.resetPasswordByCode = async (req, res) => {
+  try {
+    const { email, code, newPassword } = req.body;
+    if (!email || !code || !newPassword) {
+      return res.json({ code: 400, msg: '参数不完整' });
+    }
+    if (newPassword.length < 6) {
+      return res.json({ code: 400, msg: '新密码至少 6 位' });
+    }
+
+    const user = await db.User.findOne({ where: { email } });
+    if (!user) {
+      return res.json({ code: 400, msg: '该邮箱未注册' });
+    }
+
+    const codeResult = await verifyCode(email, code);
+    if (!codeResult.valid) {
+      const msgs = {
+        no_record: '验证码不存在，请重新获取',
+        code_mismatch: '验证码错误，请检查后重试',
+        expired: '验证码已过期，请重新获取',
+      };
+      return res.json({ code: 400, msg: msgs[codeResult.reason] || '验证码错误或已过期' });
+    }
+
+    user.password = await bcrypt.hash(newPassword, 10);
+    await user.save();
+    await log('admin', `通过验证码重置密码: ${user.nickname}`, { req, userId: user.id });
+    res.json({ code: 200, msg: '密码重置成功' });
   } catch (error) {
     res.json({ code: 500, msg: error.message });
   }

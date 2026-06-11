@@ -41,14 +41,10 @@
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="排盘总额度" width="140">
+        <el-table-column label="额度(已用/总额)" width="150">
           <template #default="{ row }">
-            <span class="quota-display">{{ row.xuanxue_chart_used_total ?? row.xuanxue_chart_used_today ?? 0 }}/{{ row.xuanxue_daily_chart_limit || '∞' }}</span>
-          </template>
-        </el-table-column>
-        <el-table-column label="追问总额度" width="140">
-          <template #default="{ row }">
-            <span class="quota-display">{{ row.xuanxue_followup_used_total ?? row.xuanxue_followup_used_today ?? 0 }}/{{ row.xuanxue_daily_followup_limit || '∞' }}</span>
+            <span class="quota-display">{{ row.total_used ?? ((row.xuanxue_chart_used_total ?? 0) + (row.xuanxue_followup_used_total ?? 0)) }}/{{ row.shared_limit || row.xuanxue_daily_chart_limit || '∞' }}</span>
+            <div class="quota-detail" v-if="row.xuanxue_chart_used_total || row.xuanxue_followup_used_total">排盘{{ row.xuanxue_chart_used_total ?? 0 }} 追问{{ row.xuanxue_followup_used_total ?? 0 }}</div>
           </template>
         </el-table-column>
         <el-table-column label="操作" width="240" fixed="right">
@@ -99,13 +95,9 @@
 
         <el-divider content-position="left">额度设置</el-divider>
 
-        <el-form-item label="排盘总额度">
-          <el-input-number v-model="form.xuanxue_daily_chart_limit" :min="0" :step="1" style="width: 100%" />
-          <div class="field-tip">0 表示不限制</div>
-        </el-form-item>
-        <el-form-item label="追问总额度">
-          <el-input-number v-model="form.xuanxue_daily_followup_limit" :min="0" :step="1" style="width: 100%" />
-          <div class="field-tip">0 表示不限制</div>
+        <el-form-item label="总额度">
+          <el-input-number v-model="form.xuanxue_daily_chart_limit" :min="0" :step="1" style="width: 100%" @change="syncFollowupLimit" />
+          <div class="field-tip">排盘与追问共用同一份额度，0 表示不限制</div>
         </el-form-item>
       </el-form>
 
@@ -169,6 +161,10 @@ const createEmptyForm = () => ({
   xuanxue_daily_chart_limit: 2,
   xuanxue_daily_followup_limit: 2,
 })
+
+const syncFollowupLimit = () => {
+  form.value.xuanxue_daily_followup_limit = form.value.xuanxue_daily_chart_limit
+}
 
 const handleAdd = () => {
   form.value = createEmptyForm()
@@ -242,6 +238,12 @@ onMounted(() => {
   font-weight: 600;
   font-size: 14px;
   color: #1e293b;
+}
+
+.quota-detail {
+  font-size: 11px;
+  color: var(--text-muted);
+  margin-top: 2px;
 }
 
 .field-tip {
