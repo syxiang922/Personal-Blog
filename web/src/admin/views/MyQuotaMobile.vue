@@ -6,64 +6,36 @@
       <div class="mobile-quota-topbar__spacer"></div>
     </header>
 
-    <!-- Quota cards -->
     <section class="mobile-quota-grid">
       <div class="mobile-quota-card">
         <div class="mobile-quota-card__head">
-          <div class="mobile-quota-card__icon">☰</div>
+          <div class="mobile-quota-card__icon">☼</div>
           <div>
-            <span class="mobile-quota-card__label">排盘总额度</span>
+            <span class="mobile-quota-card__label">排盘追问总额度</span>
             <div class="mobile-quota-card__value">
-              <strong>{{ quota.chartUsed }}</strong>
+              <strong>{{ totalUsed }}</strong>
               <em>/</em>
-              <span>{{ quota.chartLimit || '∞' }}</span>
+              <span>{{ sharedLimit || '∞' }}</span>
             </div>
+            <div class="mobile-quota-card__detail">排盘 {{ quota.chartUsed || 0 }} 次，追问 {{ quota.followupUsed || 0 }} 次</div>
           </div>
         </div>
-        <div class="mobile-quota-progress" v-if="quota.chartLimit > 0">
+        <div class="mobile-quota-progress" v-if="sharedLimit > 0">
           <div
             class="mobile-quota-progress__bar"
-            :class="{ 'mobile-quota-progress__bar--warn': quota.chartUsed / quota.chartLimit > 0.8 }"
-            :style="{ width: Math.min(100, Math.round(quota.chartUsed / quota.chartLimit * 100)) + '%' }"
+            :class="{ 'mobile-quota-progress__bar--warn': progressPercent > 80 }"
+            :style="{ width: progressPercent + '%' }"
           ></div>
         </div>
-        <span class="mobile-quota-card__hint" v-if="quota.chartLimit > 0">
-          累计已使用 {{ quota.chartUsed }} 次，占比 {{ Math.round(quota.chartUsed / quota.chartLimit * 100) }}%
-        </span>
-      </div>
-
-      <div class="mobile-quota-card">
-        <div class="mobile-quota-card__head">
-          <div class="mobile-quota-card__icon">✦</div>
-          <div>
-            <span class="mobile-quota-card__label">追问总额度</span>
-            <div class="mobile-quota-card__value">
-              <strong>{{ quota.followupUsed }}</strong>
-              <em>/</em>
-              <span>{{ quota.followupLimit || '∞' }}</span>
-            </div>
-          </div>
-        </div>
-        <div class="mobile-quota-progress" v-if="quota.followupLimit > 0">
-          <div
-            class="mobile-quota-progress__bar"
-            :class="{ 'mobile-quota-progress__bar--warn': quota.followupUsed / quota.followupLimit > 0.8 }"
-            :style="{ width: Math.min(100, Math.round(quota.followupUsed / quota.followupLimit * 100)) + '%' }"
-          ></div>
-        </div>
-        <span class="mobile-quota-card__hint" v-if="quota.followupLimit > 0">
-          累计已使用 {{ quota.followupUsed }} 次，占比 {{ Math.round(quota.followupUsed / quota.followupLimit * 100) }}%
-        </span>
       </div>
     </section>
 
-    <!-- Redeem card -->
     <section class="mobile-quota-redeem">
       <div class="mobile-quota-redeem__title">
         <div class="mobile-quota-redeem__bar"></div>
         兑换卡密
       </div>
-      <p class="mobile-quota-redeem__desc">输入卡密码兑换额外额度</p>
+      <p class="mobile-quota-redeem__desc">输入卡密码兑换额外额度，或直接前往购买卡密。</p>
       <div class="mobile-quota-redeem__row">
         <input
           v-model="cardCode"
@@ -81,6 +53,7 @@
           {{ redeeming ? '兑换中' : '兑换' }}
         </button>
       </div>
+      <button type="button" class="mobile-quota-buy__btn" @click="handleBuyCardKey">前往购买卡密</button>
     </section>
 
     <MobileXuanxueTabBar />
@@ -88,17 +61,38 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
+import { computed, ref, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
-import { getMyQuota, redeemCardKey } from '../../api'
 import { ElMessage } from 'element-plus'
+import { getMyQuota, redeemCardKey } from '../../api'
+import { CARD_SHOP_URL } from '../../utils/quotaDialog'
 import MobileXuanxueTabBar from '../../components/MobileXuanxueTabBar.vue'
 
 const router = useRouter()
 const loading = ref(false)
 const redeeming = ref(false)
 const cardCode = ref('')
-const quota = ref({ chartLimit: 0, followupLimit: 0, chartUsed: 0, followupUsed: 0 })
+const quota = ref({ chartLimit: 0, followupLimit: 0, chartUsed: 0, followupUsed: 0, sharedLimit: 0, totalUsed: 0 })
+
+const totalUsed = computed(() => {
+  const explicit = Number(quota.value.totalUsed)
+  if (Number.isFinite(explicit) && explicit > 0) return explicit
+  return Number(quota.value.chartUsed || 0) + Number(quota.value.followupUsed || 0)
+})
+
+const sharedLimit = computed(() => {
+  const explicit = Number(quota.value.sharedLimit)
+  if (Number.isFinite(explicit) && explicit > 0) return explicit
+  const chartLimit = Number(quota.value.chartLimit || 0)
+  const followupLimit = Number(quota.value.followupLimit || 0)
+  const candidates = [chartLimit, followupLimit].filter(limit => Number.isFinite(limit) && limit > 0)
+  return candidates.length ? Math.min(...candidates) : 0
+})
+
+const progressPercent = computed(() => {
+  if (!sharedLimit.value) return 0
+  return Math.min(100, Math.round((totalUsed.value / sharedLimit.value) * 100))
+})
 
 const loadData = async () => {
   loading.value = true
@@ -118,13 +112,17 @@ const handleRedeem = async () => {
     if (res.code === 200) {
       ElMessage.success(res.msg)
       cardCode.value = ''
-      loadData()
+      await loadData()
     } else {
       ElMessage.error(res.msg)
     }
   } finally {
     redeeming.value = false
   }
+}
+
+const handleBuyCardKey = () => {
+  window.open(CARD_SHOP_URL, '_blank', 'noopener')
 }
 
 onMounted(loadData)
@@ -173,7 +171,7 @@ onMounted(loadData)
 
 .mobile-quota-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1fr);
   gap: 12px;
 }
 
@@ -209,6 +207,12 @@ onMounted(loadData)
   color: #78716c;
   font-size: 12px;
   margin-bottom: 4px;
+}
+
+.mobile-quota-card__detail {
+  margin-top: 8px;
+  color: #78716c;
+  font-size: 12px;
 }
 
 .mobile-quota-card__value {
@@ -251,11 +255,6 @@ onMounted(loadData)
 
 .mobile-quota-progress__bar--warn {
   background: linear-gradient(90deg, #ef4444, #dc2626);
-}
-
-.mobile-quota-card__hint {
-  color: #78716c;
-  font-size: 11px;
 }
 
 .mobile-quota-redeem {
@@ -310,22 +309,34 @@ onMounted(loadData)
   border-color: #d97706;
 }
 
-.mobile-quota-redeem__btn {
+.mobile-quota-redeem__btn,
+.mobile-quota-buy__btn {
   height: 50px;
   padding: 0 20px;
   border: none;
   border-radius: 14px;
-  background: linear-gradient(180deg, #d97706 0%, #b45309 100%);
   color: #fff;
   font-size: 15px;
   font-weight: 700;
   cursor: pointer;
-  box-shadow: 0 6px 16px rgba(180, 83, 9, 0.2);
   white-space: nowrap;
   transition: all 0.2s ease;
 }
 
-.mobile-quota-redeem__btn:active {
+.mobile-quota-redeem__btn {
+  background: linear-gradient(180deg, #d97706 0%, #b45309 100%);
+  box-shadow: 0 6px 16px rgba(180, 83, 9, 0.2);
+}
+
+.mobile-quota-buy__btn {
+  width: 100%;
+  margin-top: 12px;
+  background: linear-gradient(180deg, #0f766e 0%, #115e59 100%);
+  box-shadow: 0 6px 16px rgba(15, 118, 110, 0.18);
+}
+
+.mobile-quota-redeem__btn:active,
+.mobile-quota-buy__btn:active {
   transform: scale(0.97);
 }
 

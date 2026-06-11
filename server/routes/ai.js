@@ -8,7 +8,7 @@ const ai = require('../controllers/aiController');
 const db = require('../models');
 const { log } = require('../services/logService');
 const { assertQuota, isXuanxueContext, recordUsage } = require('../services/xuanxueQuotaService');
-const { resolveContextKey, getContextFallbackKeys, STYLE_PROMPTS } = require('../services/xuanxueAiContext');
+const { resolveContextKey, getContextFallbackKeys, STYLE_PROMPTS, INTERNAL_DISCLOSURE_GUARD } = require('../services/xuanxueAiContext');
 const { loadContextSkill } = require('../services/internalAiService');
 
 const skillsDir = path.join(__dirname, '..', 'skills');
@@ -313,6 +313,10 @@ router.post('/external/chat', async (req, res) => {
     console.log('[AI风格调试] style参数:', style, '| styleKey:', styleKey, '| stylePrompt存在:', !!stylePrompt);
     if (stylePrompt) {
       systemContent = systemContent ? `${systemContent}\n\n${stylePrompt}` : stylePrompt;
+    }
+
+    if (context_type && /bazi|qiangu|shichen/i.test(resolveContextKey(context_type))) {
+      systemContent = systemContent ? `${systemContent}\n\n${INTERNAL_DISCLOSURE_GUARD}` : INTERNAL_DISCLOSURE_GUARD;
     }
 
     const finalMessages = [...messages];

@@ -665,7 +665,8 @@ function getYearGanZhi(year) {
 // 白露(9/8) 酉月、寒露(10/8) 戌月、立冬(11/8) 亥月、大雪(12/7) 子月。
 function getBaziMonthOrder(solarMonth, solarDay) {
   const boundaries = {
-    1: { day: 6, before: 11, after: 0 },
+    // 1/6 小寒前为子月，小寒后到立春前为丑月
+    1: { day: 6, before: 10, after: 11 },
     2: { day: 4, before: 11, after: 0 },
     3: { day: 6, before: 0, after: 1 },
     4: { day: 5, before: 1, after: 2 },

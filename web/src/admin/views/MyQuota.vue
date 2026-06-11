@@ -6,37 +6,17 @@
         <div class="quota-card chart-quota">
           <div class="quota-icon">&#9788;</div>
           <div class="quota-info">
-            <div class="quota-label">排盘总额度</div>
+            <div class="quota-label">排盘追问总额度</div>
             <div class="quota-value">
-              <span class="quota-used">{{ quota.chartUsed }}</span>
+              <span class="quota-used">{{ totalUsed }}</span>
               <span class="quota-sep">/</span>
-              <span class="quota-limit">{{ quota.chartLimit || '∞' }}</span>
+              <span class="quota-limit">{{ sharedLimit || '∞' }}</span>
             </div>
-            <div class="quota-hint">累计已使用 {{ quota.chartUsed }} 次</div>
+            <div class="quota-detail">排盘 {{ quota.chartUsed || 0 }} 次，追问 {{ quota.followupUsed || 0 }} 次</div>
             <el-progress
-              v-if="quota.chartLimit > 0"
-              :percentage="quota.chartLimit ? Math.min(100, Math.round(quota.chartUsed / quota.chartLimit * 100)) : 0"
-              :color="quota.chartUsed / quota.chartLimit > 0.8 ? '#ef4444' : '#6366f1'"
-              :stroke-width="8"
-              :show-text="false"
-              style="margin-top: 8px"
-            />
-          </div>
-        </div>
-        <div class="quota-card followup-quota">
-          <div class="quota-icon">&#9733;</div>
-          <div class="quota-info">
-            <div class="quota-label">追问总额度</div>
-            <div class="quota-value">
-              <span class="quota-used">{{ quota.followupUsed }}</span>
-              <span class="quota-sep">/</span>
-              <span class="quota-limit">{{ quota.followupLimit || '∞' }}</span>
-            </div>
-            <div class="quota-hint">累计已使用 {{ quota.followupUsed }} 次</div>
-            <el-progress
-              v-if="quota.followupLimit > 0"
-              :percentage="quota.followupLimit ? Math.min(100, Math.round(quota.followupUsed / quota.followupLimit * 100)) : 0"
-              :color="quota.followupUsed / quota.followupLimit > 0.8 ? '#ef4444' : '#6366f1'"
+              v-if="sharedLimit > 0"
+              :percentage="progressPercent"
+              :color="progressPercent > 80 ? '#ef4444' : '#d97706'"
               :stroke-width="8"
               :show-text="false"
               style="margin-top: 8px"
@@ -47,22 +27,49 @@
 
       <el-divider content-position="left">兑换卡密</el-divider>
       <div class="redeem-row">
-        <el-input v-model="cardCode" placeholder="请输入卡密" style="max-width: 320px" @keyup.enter="handleRedeem" />
+        <el-input
+          v-model="cardCode"
+          placeholder="请输入卡密"
+          style="max-width: 320px"
+          @keyup.enter="handleRedeem"
+        />
         <el-button type="primary" @click="handleRedeem" :loading="redeeming">兑换</el-button>
+        <el-button plain @click="handleBuyCardKey">前往购买卡密</el-button>
       </div>
     </div>
   </div>
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
-import { getMyQuota, redeemCardKey } from '../../api'
+import { computed, ref, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
+import { getMyQuota, redeemCardKey } from '../../api'
+import { CARD_SHOP_URL } from '../../utils/quotaDialog'
 
 const loading = ref(false)
 const redeeming = ref(false)
 const cardCode = ref('')
-const quota = ref({ chartLimit: 0, followupLimit: 0, chartUsed: 0, followupUsed: 0 })
+const quota = ref({ chartLimit: 0, followupLimit: 0, chartUsed: 0, followupUsed: 0, sharedLimit: 0, totalUsed: 0 })
+
+const totalUsed = computed(() => {
+  const explicit = Number(quota.value.totalUsed)
+  if (Number.isFinite(explicit) && explicit > 0) return explicit
+  return Number(quota.value.chartUsed || 0) + Number(quota.value.followupUsed || 0)
+})
+
+const sharedLimit = computed(() => {
+  const explicit = Number(quota.value.sharedLimit)
+  if (Number.isFinite(explicit) && explicit > 0) return explicit
+  const chartLimit = Number(quota.value.chartLimit || 0)
+  const followupLimit = Number(quota.value.followupLimit || 0)
+  const candidates = [chartLimit, followupLimit].filter(limit => Number.isFinite(limit) && limit > 0)
+  return candidates.length ? Math.min(...candidates) : 0
+})
+
+const progressPercent = computed(() => {
+  if (!sharedLimit.value) return 0
+  return Math.min(100, Math.round((totalUsed.value / sharedLimit.value) * 100))
+})
 
 const loadData = async () => {
   loading.value = true
@@ -82,13 +89,17 @@ const handleRedeem = async () => {
     if (res.code === 200) {
       ElMessage.success(res.msg)
       cardCode.value = ''
-      loadData()
+      await loadData()
     } else {
       ElMessage.error(res.msg)
     }
   } finally {
     redeeming.value = false
   }
+}
+
+const handleBuyCardKey = () => {
+  window.open(CARD_SHOP_URL, '_blank', 'noopener')
 }
 
 onMounted(loadData)
@@ -99,19 +110,22 @@ onMounted(loadData)
 
 .quota-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  grid-template-columns: minmax(0, 1fr);
   gap: 20px;
   margin-bottom: 8px;
 }
+
 .quota-card {
   display: flex;
   align-items: flex-start;
   gap: 16px;
-  padding: 24px;
-  background: #f8fafc;
-  border-radius: 12px;
-  border: 1px solid #e2e8f0;
+  padding: 28px;
+  background: linear-gradient(135deg, #fffaf2 0%, #fff 62%, #fff3dc 100%);
+  border-radius: 20px;
+  border: 1px solid #f3dfb8;
+  box-shadow: 0 10px 28px rgba(180, 83, 9, 0.08);
 }
+
 .quota-icon {
   font-size: 28px;
   width: 48px;
@@ -123,40 +137,53 @@ onMounted(loadData)
   background: white;
   flex-shrink: 0;
 }
+
 .chart-quota .quota-icon {
-  color: #6366f1;
-  box-shadow: 0 2px 8px rgba(99, 102, 241, 0.15);
+  color: #d97706;
+  box-shadow: 0 6px 18px rgba(217, 119, 6, 0.16);
 }
-.followup-quota .quota-icon {
-  color: #f59e0b;
-  box-shadow: 0 2px 8px rgba(245, 158, 11, 0.15);
+
+.quota-info {
+  flex: 1;
 }
-.quota-info { flex: 1; }
+
 .quota-label {
   font-size: 14px;
-  color: #64748b;
-  margin-bottom: 4px;
-}
-.quota-value {
-  font-size: 20px;
+  color: #9a3412;
+  margin-bottom: 6px;
   font-weight: 700;
-  color: #1e293b;
 }
-.quota-used { color: #6366f1; }
+
+.quota-value {
+  font-size: 30px;
+  font-weight: 800;
+  color: #1f2937;
+}
+
+.quota-used {
+  color: #b45309;
+}
+
 .quota-sep {
   margin: 0 4px;
   color: #94a3b8;
   font-weight: 400;
 }
-.quota-limit { color: #64748b; }
-.quota-hint {
-  margin-top: 8px;
-  font-size: 12px;
-  color: #94a3b8;
+
+.quota-limit {
+  color: #64748b;
 }
+
+.quota-detail {
+  margin-top: 8px;
+  color: #78716c;
+  font-size: 13px;
+}
+
 .redeem-row {
   display: flex;
   align-items: center;
   gap: 12px;
+  flex-wrap: wrap;
 }
 </style>

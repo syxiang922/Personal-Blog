@@ -17,12 +17,20 @@
       </div>
       <div class="mobile-me-quota-grid">
         <div class="mobile-me-quota-card">
-          <span>排盘总额度</span>
-          <strong>{{ quota.chartUsed }} / {{ quota.chartLimit || '∞' }}</strong>
-        </div>
-        <div class="mobile-me-quota-card">
-          <span>追问总额度</span>
-          <strong>{{ quota.followupUsed }} / {{ quota.followupLimit || '∞' }}</strong>
+          <div class="mobile-me-quota-card__head">
+            <span>排盘追问总额度</span>
+            <b>共同消耗</b>
+          </div>
+          <div class="mobile-me-quota-card__value">
+            <strong>{{ totalUsed }}</strong>
+            <em>/</em>
+            <span>{{ sharedLimit || '∞' }}</span>
+          </div>
+          <div class="mobile-me-quota-card__meta">
+            <i>排盘 {{ quota.chartUsed || 0 }} 次</i>
+            <i>追问 {{ quota.followupUsed || 0 }} 次</i>
+          </div>
+          <p class="mobile-me-quota-card__hint">排盘与追问共用同一份额度，任一行为都会消耗总额度。</p>
         </div>
       </div>
     </section>
@@ -87,7 +95,22 @@ import { getMyQuota, getProfile } from '../../api'
 import MobileXuanxueTabBar from '../../components/MobileXuanxueTabBar.vue'
 
 const profile = ref({ nickname: '', email: '', roleName: '', avatar: '' })
-const quota = ref({ chartLimit: 0, followupLimit: 0, chartUsed: 0, followupUsed: 0 })
+const quota = ref({ chartLimit: 0, followupLimit: 0, chartUsed: 0, followupUsed: 0, sharedLimit: 0, totalUsed: 0 })
+
+const totalUsed = computed(() => {
+  const explicit = Number(quota.value.totalUsed)
+  if (Number.isFinite(explicit) && explicit > 0) return explicit
+  return Number(quota.value.chartUsed || 0) + Number(quota.value.followupUsed || 0)
+})
+
+const sharedLimit = computed(() => {
+  const explicit = Number(quota.value.sharedLimit)
+  if (Number.isFinite(explicit) && explicit > 0) return explicit
+  const chartLimit = Number(quota.value.chartLimit || 0)
+  const followupLimit = Number(quota.value.followupLimit || 0)
+  const candidates = [chartLimit, followupLimit].filter(limit => Number.isFinite(limit) && limit > 0)
+  return candidates.length ? Math.min(...candidates) : 0
+})
 
 const avatarUrl = computed(() => {
   const url = profile.value.avatar
@@ -113,7 +136,7 @@ const loadData = async () => {
       quota.value = quotaRes.data
     }
   } catch (error) {
-    ElMessage.error(error.message || '加载账号信息失败')
+    ElMessage.error(error.message || '加载账户信息失败')
   }
 }
 
@@ -193,27 +216,91 @@ onMounted(loadData)
 
 .mobile-me-quota-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1fr);
   gap: 10px;
 }
 
 .mobile-me-quota-card {
-  padding: 14px;
-  border-radius: 14px;
-  background: #fffbf5;
-  border: 1px solid #f0e6d6;
+  padding: 16px;
+  border-radius: 18px;
+  background: linear-gradient(135deg, #fffaf2 0%, #fff7ed 52%, #fff 100%);
+  border: 1px solid #f3dfb8;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7);
 }
 
-.mobile-me-quota-card span {
+.mobile-me-quota-card__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.mobile-me-quota-card__head span {
   display: block;
+  color: #9a3412;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.mobile-me-quota-card__head b {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(217, 119, 6, 0.12);
+  color: #b45309;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.mobile-me-quota-card__value {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.mobile-me-quota-card__value strong {
+  color: #b45309;
+  font-size: 30px;
+  line-height: 1;
+}
+
+.mobile-me-quota-card__value em {
+  color: #a8a29e;
+  font-size: 16px;
+  font-style: normal;
+}
+
+.mobile-me-quota-card__value span {
+  color: #78716c;
+  font-size: 18px;
+}
+
+.mobile-me-quota-card__meta {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 12px;
+}
+
+.mobile-me-quota-card__meta i {
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.85);
+  border: 1px solid #f0e6d6;
+  color: #78716c;
+  font-size: 11px;
+  font-style: normal;
+}
+
+.mobile-me-quota-card__hint {
+  margin: 12px 0 0;
   color: #78716c;
   font-size: 12px;
-  margin-bottom: 8px;
-}
-
-.mobile-me-quota-card strong {
-  color: #b45309;
-  font-size: 16px;
+  line-height: 1.6;
 }
 
 .mobile-me-info-list {

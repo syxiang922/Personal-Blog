@@ -12,6 +12,14 @@ function normalizeLimit(value) {
   return Math.floor(parsed);
 }
 
+function getSharedLimit(chartLimit, followupLimit) {
+  const normalizedChartLimit = normalizeLimit(chartLimit);
+  const normalizedFollowupLimit = normalizeLimit(followupLimit);
+  const availableLimits = [normalizedChartLimit, normalizedFollowupLimit].filter(limit => limit > 0);
+  if (!availableLimits.length) return 0;
+  return Math.min(...availableLimits);
+}
+
 async function countUsage(userId, type) {
   if (!userId) return 0;
   const usageType = USAGE_TYPE_MAP[type];
@@ -31,6 +39,8 @@ async function getQuotaSnapshot(userId, userRecord = null) {
       followupLimit: 0,
       chartUsed: 0,
       followupUsed: 0,
+      sharedLimit: 0,
+      totalUsed: 0,
     };
   }
 
@@ -41,6 +51,8 @@ async function getQuotaSnapshot(userId, userRecord = null) {
       followupLimit: 0,
       chartUsed: 0,
       followupUsed: 0,
+      sharedLimit: 0,
+      totalUsed: 0,
     };
   }
 
@@ -54,6 +66,8 @@ async function getQuotaSnapshot(userId, userRecord = null) {
     followupLimit: normalizeLimit(user.xuanxue_daily_followup_limit),
     chartUsed,
     followupUsed,
+    sharedLimit: getSharedLimit(user.xuanxue_daily_chart_limit, user.xuanxue_daily_followup_limit),
+    totalUsed: chartUsed + followupUsed,
   };
 }
 
@@ -61,8 +75,8 @@ async function assertQuota(userRecord, type) {
   if (!userRecord?.id) return;
 
   const snapshot = await getQuotaSnapshot(userRecord.id, userRecord);
-  const limit = type === 'chart' ? snapshot.chartLimit : snapshot.followupLimit;
-  const used = type === 'chart' ? snapshot.chartUsed : snapshot.followupUsed;
+  const limit = snapshot.sharedLimit;
+  const used = snapshot.totalUsed;
 
   if (limit > 0 && used >= limit) {
     const error = new Error('您的额度积分用完啦，如需使用，还请充值哦');
