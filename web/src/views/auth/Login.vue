@@ -41,8 +41,44 @@ import { useRouter } from 'vue-router'
 import { login } from '../../api'
 import { useUserStore } from '../../stores/user'
 import { ElMessage } from 'element-plus'
+import { getPreferredAdminPath, isMobileAdminViewport, normalizeAdminPermissions } from '../../utils/adminNavigation'
 
 const REMEMBER_KEY = 'login-remember'
+const adminLandingRoutes = [
+  { path: '', meta: { permission: 'dashboard' } },
+  { path: 'articles', meta: { permission: 'article' } },
+  { path: 'apis', meta: { permission: 'api' } },
+  { path: 'comments', meta: { permission: 'comment' } },
+  { path: 'menus', meta: { permission: 'menu' } },
+  { path: 'members', meta: { permission: 'member' } },
+  { path: 'logs', meta: { permission: 'log' } },
+  { path: 'logs/xuanxue/:id', meta: { permission: 'log' } },
+  { path: 'logs/:type', meta: { permission: 'log' } },
+  { path: 'config', meta: { permission: 'config' } },
+  { path: 'email-config', meta: { permission: 'config' } },
+  { path: 'accounts', meta: { permission: 'account' } },
+  { path: 'roles', meta: { permission: 'role' } },
+  { path: 'xuanxue-home' },
+  { path: 'bazi', meta: { permission: 'bazi' } },
+  { path: 'bazi/create', meta: { permission: 'bazi' } },
+  { path: 'bazi/shichen', meta: { permission: 'bazi' } },
+  { path: 'meihua', meta: { permission: 'meihua' } },
+  { path: 'liuyao', meta: { permission: 'liuyao' } },
+  { path: 'ziwei', meta: { permission: 'ziwei' } },
+  { path: 'fengshui', meta: { permission: 'fengshui' } },
+  { path: 'xuanxue-history' },
+  { path: 'xuanxue-me' },
+  { path: 'ai-models', meta: { permission: 'ai_model' } },
+  { path: 'skills', meta: { permission: 'skill' } },
+  { path: 'card-keys', meta: { permission: 'card_key_unused' } },
+  { path: 'card-keys/used', meta: { permission: 'card_key_used' } },
+  { path: 'profile' },
+  { path: 'change-password' },
+  { path: 'my-quota' },
+  { path: 'profile-mobile' },
+  { path: 'change-password-mobile' },
+  { path: 'my-quota-mobile' },
+]
 
 const router = useRouter()
 const userStore = useUserStore()
@@ -75,9 +111,14 @@ async function handleLogin() {
       }
       userStore.setLogin(res.data.token, res.data.user)
       ElMessage.success('登录成功')
-      const perms = res.data.user.permissions || []
-      if (perms.length > 0) router.push('/admin')
-      else router.push('/')
+      const perms = normalizeAdminPermissions(res.data.user.permissions || [])
+      if (perms.length > 0) {
+        router.push(getPreferredAdminPath(adminLandingRoutes, perms, {
+          preferMobileBazi: isMobileAdminViewport(),
+        }))
+      } else {
+        router.push('/')
+      }
     } else {
       ElMessage.error(res.msg)
     }

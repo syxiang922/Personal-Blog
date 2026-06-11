@@ -5040,9 +5040,6 @@ onBeforeUnmount(() => {
   }
 
   .mobile-bazi-shell {
-    position: sticky;
-    top: 0;
-    z-index: 30;
     display: flex;
     flex-direction: column;
     padding: 10px 8px;
@@ -5097,6 +5094,7 @@ onBeforeUnmount(() => {
   }
 
   .mobile-tab-content {
+    margin-top: 2px;
     padding-bottom: 80px;
   }
 

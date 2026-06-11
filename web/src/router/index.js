@@ -1,4 +1,5 @@
 import { createRouter, createWebHistory } from 'vue-router'
+import { getPreferredAdminPath, isMobileAdminViewport, normalizeAdminPermissions } from '../utils/adminNavigation'
 
 const adminChildren = [
   { path: '', name: 'AdminDashboard', component: () => import('../admin/views/Dashboard.vue'), meta: { permission: 'dashboard' } },
@@ -67,23 +68,10 @@ const router = createRouter({
 
 const isAdminUser = user => !!(user?.role?.name || user?.role_id || user?.permissions?.length)
 
-const normalizeAdminPath = childPath => (childPath ? `/admin/${childPath}` : '/admin')
-
-const getFirstAllowedAdminPath = permissions => {
-  const allowed = adminChildren.find(route => {
-    const permission = route.meta?.permission
-    return !permission || permissions.includes(permission)
-  })
-  return allowed ? normalizeAdminPath(allowed.path) : '/'
-}
-
 router.beforeEach((to, from, next) => {
   const token = localStorage.getItem('token')
   const user = JSON.parse(localStorage.getItem('user') || 'null')
-  const basePermissions = user?.permissions || []
-  const permissions = basePermissions.includes('card_key')
-    ? Array.from(new Set([...basePermissions, 'card_key_unused', 'card_key_used']))
-    : basePermissions
+  const permissions = normalizeAdminPermissions(user?.permissions || [])
 
   if (to.matched.some(route => route.meta.requiresAuth) && !token) {
     return next('/login')
@@ -95,7 +83,9 @@ router.beforeEach((to, from, next) => {
     }
 
     if (to.path === '/admin' || to.path === '/admin/') {
-      const firstAllowedPath = getFirstAllowedAdminPath(permissions)
+      const firstAllowedPath = getPreferredAdminPath(adminChildren, permissions, {
+        preferMobileBazi: isMobileAdminViewport(),
+      })
       return firstAllowedPath === '/admin' ? next() : next(firstAllowedPath)
     }
 
@@ -104,7 +94,9 @@ router.beforeEach((to, from, next) => {
       .find(Boolean)
 
     if (requiredPermission && !permissions.includes(requiredPermission)) {
-      return next(getFirstAllowedAdminPath(permissions))
+      return next(getPreferredAdminPath(adminChildren, permissions, {
+        preferMobileBazi: isMobileAdminViewport(),
+      }))
     }
   }
 

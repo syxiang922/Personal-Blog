@@ -1,0 +1,4 @@
+interface:
+  display_name: "Ziwei Doushu"
+  short_description: "Reusable Zi Wei Dou Shu chart analysis workflow."
+  default_prompt: "Use $ziwei-doushu to analyze a Zi Wei Dou Shu question with palace linkage, Sanfang Sizheng, and body-use dynamics."
